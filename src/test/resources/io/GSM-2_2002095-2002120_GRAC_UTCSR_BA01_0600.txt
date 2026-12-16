@@ -1,0 +1,142 @@
+# Зразок для тестів: уривок відкритого файлу GSM CSR RL06 (GRACE) (джерело: https://isdc-data.gfz.de/grace/Level-2/CSR/RL06/GSM-2_2002095-2002120_GRAC_UTCSR_BA01_0600.gz).
+# Скорочено до степеня 4: залишено рядки GRCOF2 з n ≤ 4, у заголовку degree/order змінено на 4.
+header:
+  dimensions:
+    degree                :  4
+    order                 :  4
+
+  non-standard_attributes:
+    product_id            : GSM-2
+    format_id             : 
+      short_name          : SHM
+      long_name           : Earth Gravity Spherical Harmonic Model Format
+    filename_mnemonic     : 
+      id                  : BA01
+      meaning             : 
+               - MWI range-rate data
+               - 60x60 spherical harmonic expansion
+               - unconstrained spherical harmonic solution with a boxcar windowing function
+      dictionary          : ftp://podaac-ftp.jpl.nasa.gov/allData/grace/docs/L2-UserHandbook_v4.0.pdf
+    normalization         : fully normalized
+    permanent_tide_flag   : inclusive
+    earth_gravity_param   : 
+      long_name           : gravitational constant times mass of Earth
+      units               : m3/s2
+      value               : 3.9860044150E+14
+    mean_equator_radius   : 
+      long_name           : mean equator radius
+      units               : meters
+      value               : 6.3781363000E+06
+    comments              : formal sigmas are not calibrated
+
+
+  global_attributes:
+    title                 : GRACE Geopotential Coefficients CSR RL06
+    summary               : Spherical harmonic coefficients representing an estimate of the mean gravity field of Earth during the specified timespan derived from GRACE mission measurements. These coefficients represent the full magnitude of land hydrology, ice, and solid Earth processes. Further, they represent atmospheric and oceanic processes not captured in the accompanying GAC product. The 0th and 1st degree terms are excluded from CSR level-2.
+    project               : NASA Gravity Recovery And Climate Experiment (GRACE)
+    program               : NASA Earth Science System Pathfinder
+    keywords              : GRACE, Level-2, SHM, Spherical Harmonic Model, Gravitational Field, GSM, Geopotential, Gravity Field, Mass, Mass Transport, Total Water Storage, Time Variable Gravity, Mass Balance, Gravity Anomaly, Satellite Geodesy
+    keywords_vocabulary   : NASA Global Change Master Directory (GCMD) Science Keywords
+    institution           : UT-AUSTIN/CSR
+    conventions           : CF-1.6, ACDD-1.3, ISO 8601
+    id                    : 10.5067/GRGSM-20C06
+    naming_authority      : org.doi.dx
+    history               : GRACE Level-2 Data created at UT CSR
+    source                : An inversion using GRACE-A and GRACE-B measurements
+    platform              : GRACE-A, GRACE-B
+    platform_vocabulary   : NASA Global Change Master Directory platform keywords
+    instrument            : ACC,KBR,GPS,SCA
+    instrument_vocabulary : NASA Global Change Master Directory instrument keywords
+    processing_level      : 2
+    acknowledgement       : GRACE is a joint mission of NASA (USA) and DLR (Germany).  Use the digital object identifier provided in the id attribute when citing this data.  See https://podaac.jpl.nasa.gov/CitingPODAAC
+    license               : https://science.nasa.gov/earth-science/earth-science-data/data-information-policy
+    product_version       : RL06
+    references            : 
+      - ftp://podaac-ftp.jpl.nasa.gov/allData/grace/docs/L2-UserHandbook_v4.0.pdf
+      - ftp://podaac-ftp.jpl.nasa.gov/allData/grace/docs/L2-CSR006_ProcStd_v5.0.pdf
+      - ftp://podaac-ftp.jpl.nasa.gov/allData/grace/docs/ReleaseNotes_csr_RL06.txt
+    creator_name          : UT CSR Level-2 Science team
+    creator_email         : grace@csr.utexas.edu
+    creator_url           : http://www.csr.utexas.edu/grace
+    creator_type          : group
+    creator_institution   : UT-AUSTIN/CSR
+    publisher_name        : Physical Oceanography Distributed Active Archive Center
+    publisher_email       : podaac@jpl.nasa.gov
+    publisher_url         : https://podaac.jpl.nasa.gov
+    publisher_type        : group
+    publisher_institution : NASA/JPL
+    time_coverage_start   : 2002-04-05T00:00:00.00
+    time_coverage_end     : 2002-05-01T00:00:00.00
+    unused_days           : [2002-04-10, 2002-04-11, 2002-04-28]
+    date_created          : 2018-06-15T21:19:15
+    date_issued           : 2018-06-20T14:10:11
+
+
+  variables:
+    record_key:
+      name                  : GRCOF2
+      long_name             : Earth Gravity Spherical Harmonic Model Format Type 2
+      data_type             : string
+      comment               : 1st column
+    degree_index:
+      long_name             : spherical harmonic degree l
+      data_type             : integer
+      comment               : 2nd column
+    order_index:
+      long_name             : spherical harmonic order m
+      data_type             : integer
+      comment               : 3rd column
+    clm:
+      long_name             : Clm coefficient; cosine coefficient for degree l and order m
+      data_type             : double precision
+      comment               : 4th column
+    slm:
+      long_name             : Slm coefficient; sine coefficient for degree l and order m
+      data_type             : double precision
+      comment               : 5th column
+    clm_std_dev:
+      long_name             : standard deviation of Clm
+      data_type             : double precision
+      comment               : 6th column; values are uncalibrated
+    slm_std_dev:
+      long_name             : standard deviation of Slm
+      data_type             : double precision
+      comment               : 7th column; values are uncalibrated
+    epoch_begin_time:
+      long_name             : epoch begin of Clm, Slm coefficients
+      time_format           : yyyymmdd.hhmm
+      data_type             : string
+      comment               : 8th column
+    epoch_stop_time:
+      long_name             : epoch stop of Clm, Slm coefficients
+      time_format           : yyyymmdd.hhmm
+      data_type             : string
+      comment               : 9th column
+    solution_flags:
+      long_name             : Coefficient adjustment and a priori flags
+      coverage_content_type : auxiliaryInformation
+      data_type             : byte
+      flag_meanings         : 
+        - char 1 = Clm adjusted, y for yes and n for no
+        - char 2 = Slm adjusted, y for yes and n for no
+        - char 3 = stochastic a priori info for Clm, y for yes and n for no
+        - char 4 = stochastic a priori info for Slm, y for yes and n for no
+      comment               : 10th column
+
+
+# End of YAML header
+GRCOF2    0    0 0.100000000000E+01 0.000000000000E+00 0.0000E+00 0.0000E+00 20020405.0000 20020501.0000 nnnn
+GRCOF2    1    0 0.000000000000E+00 0.000000000000E+00 0.0000E+00 0.0000E+00 20020405.0000 20020501.0000 nnnn
+GRCOF2    2    0 -.484169355584E-03 0.000000000000E+00 0.5880E-12 0.0000E+00 20020405.0000 20020501.0000 ynnn
+GRCOF2    3    0 0.957291213353E-06 0.000000000000E+00 0.4588E-12 0.0000E+00 20020405.0000 20020501.0000 ynnn
+GRCOF2    4    0 0.540014605748E-06 0.000000000000E+00 0.4680E-12 0.0000E+00 20020405.0000 20020501.0000 ynnn
+GRCOF2    1    1 0.000000000000E+00 0.000000000000E+00 0.0000E+00 0.0000E+00 20020405.0000 20020501.0000 nnnn
+GRCOF2    2    1 -.247702704360E-09 0.141175959125E-08 0.7477E-12 0.7850E-12 20020405.0000 20020501.0000 yynn
+GRCOF2    3    1 0.203043767393E-05 0.248233552651E-06 0.5788E-12 0.5621E-12 20020405.0000 20020501.0000 yynn
+GRCOF2    4    1 -.536111065793E-06 -.473539317321E-06 0.5075E-12 0.5039E-12 20020405.0000 20020501.0000 yynn
+GRCOF2    2    2 0.243930812450E-05 -.140030811763E-05 0.1129E-11 0.1037E-11 20020405.0000 20020501.0000 yynn
+GRCOF2    3    2 0.904808047286E-06 -.618932298303E-06 0.8929E-12 0.8415E-12 20020405.0000 20020501.0000 yynn
+GRCOF2    4    2 0.350479269303E-06 0.662535367000E-06 0.6954E-12 0.6549E-12 20020405.0000 20020501.0000 yynn
+GRCOF2    3    3 0.721229133914E-06 0.141442286198E-05 0.9996E-12 0.8882E-12 20020405.0000 20020501.0000 yynn
+GRCOF2    4    3 0.990874899482E-06 -.200958230474E-06 0.1122E-11 0.1002E-11 20020405.0000 20020501.0000 yynn
+GRCOF2    4    4 -.188579278712E-06 0.308903745437E-06 0.1110E-11 0.1139E-11 20020405.0000 20020501.0000 yynn

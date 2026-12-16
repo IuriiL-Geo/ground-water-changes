@@ -1,0 +1,148 @@
+# Зразок для тестів: уривок відкритого файлу GSM JPL RL06.3 (джерело: https://isdc-data.gfz.de/grace-fo/Level-2/JPL/RL06.3/GSM-2_2026244-2026273_GRFO_JPLEM_BA01_0603.gz).
+# Скорочено до степеня 4: залишено рядки GRCOF2 з n ≤ 4, у заголовку degree/order змінено на 4.
+header:
+  dimensions:
+    degree                :  4
+    order                 :  4
+
+  non-standard_attributes:
+    product_id            : GSM-2
+    format_id             :
+      short_name          : SHM
+      long_name           : Earth Gravity Spherical Harmonic Model Format
+    filename_mnemonic     :
+      id                  : BA01
+      meaning             : 
+        - B: MWI range-rate data
+        - A: 60 x 60 spherical harmonic expansion
+        - 01: unconstrained spherical harmonic solution with a boxcar windowing function
+      dictionary          : https://archive.podaac.earthdata.nasa.gov/podaac-ops-cumulus-docs/gracefo/open/docs/GRACE-FO_L2_UserHandbook.pdf
+    normalization         : fully normalized
+    permanent_tide_flag   : inclusive permanent tide
+    earth_gravity_param   :
+      long_name           : gravitational constant times mass of Earth
+      units               : m3/s2
+      value               : 3.9860044150e+14
+    mean_equator_radius   :
+      long_name           : mean equator radius
+      units               : meters
+      value               : 6.3781363000e+06
+    comments              : formal sigmas are not calibrated
+
+  global_attributes:
+    title                 : GRACE-FO Geopotential Coefficients JPL RL06.3
+    summary               : Spherical harmonic coefficients representing an estimate of Earth's mean gravity field during the specified timespan derived from GRACE-FO mission measurements.  These coefficients represent the full magnitude of land hydrology, ice, and solid Earth processes.  Further, they represent atmospheric and oceanic processes not captured in the accompanying GAC product.
+    project               : NASA Gravity Recovery And Climate Experiment Follow-On (GRACE-FO)
+    program               : NASA Earth Systematic Missions Program
+    keywords              : GRACE-FO, GRACE, Level-2, SHM, Spherical Harmonic Model, Gravitational Field, GSM, Geopotential, Gravity Field, Mass, Mass Transport, Total Water Storage, Time Variable Gravity, Mass Balance, Gravity Anomaly, Satellite Geodesy
+    keywords_vocabulary   : NASA Global Change Master Directory (GCMD) Science Keywords
+    institution           : NASA/JPL
+    conventions           : CF-1.6, ACDD-1.3, ISO 8601
+    id                    : 10.5067/GFL20-MJ063
+    naming_authority      : org.doi.dx
+    history               : Original solution produced on 2026-10-23T09:17:27
+    source                : An inversion using GRACE-C and GRACE-D measurements
+    platform              : GRACE-C, GRACE-D
+    platform_vocabulary   : NASA Global Change Master Directory platform keywords
+    instrument            : GRACE-C ACT, GRACE-C GPS, GRACE-C KBR, GRACE-C SCA, GRACE-D ACT, GRACE-D GPS, GRACE-D KBR, GRACE-D SCA
+    instrument_vocabulary : NASA Global Change Master Directory instrument keywords
+    processing_level      : 2
+    acknowledgement       : GRACE-FO is a joint mission of the US National Aeronautics and Space Administration and the German Research Center for Geosciences.  Use the digital object identifier provided in the id attribute when citing this data.  See https://podaac.jpl.nasa.gov/CitingPODAAC
+    license               : https://www.earthdata.nasa.gov/engage/open-data-services-and-software/data-and-information-policy
+    product_version       : 6.3
+    references            :
+      - https://archive.podaac.earthdata.nasa.gov/podaac-ops-cumulus-docs/gracefo/open/docs/GRACE-FO_L2_UserHandbook.pdf
+      - https://archive.podaac.earthdata.nasa.gov/podaac-ops-cumulus-docs/gracefo/open/docs/GRACE-FO_L2-JPL_ProcStds_v1.0.pdf
+      - https://archive.podaac.earthdata.nasa.gov/podaac-ops-cumulus-docs/gracefo/open/docs/GRACE-FO_L2-ReleaseNotes_JPL_RL06.3.pdf
+    creator_name          : GRACE-FO Science Data System NASA/JPL
+    creator_email         : grace@podaac.jpl.nasa.gov
+    creator_url           : https://gracefo.jpl.nasa.gov
+    creator_type          : group
+    creator_institution   : NASA/JPL
+    publisher_name        : Physical Oceanography Distributed Active Archive Center
+    publisher_email       : podaac@jpl.nasa.gov
+    publisher_url         : https://podaac.jpl.nasa.gov
+    publisher_type        : group
+    publisher_institution : NASA/JPL
+    time_coverage_start   : 2026-09-01T00:00:00.00
+    time_coverage_end     : 2026-09-30T23:59:59.00
+    unused_days           : []
+    date_created          : 2026-10-23T09:17:27
+    date_issued           : 2026-10-23T09:17:27
+
+# EGM Coefficient Record 2
+  variables:
+    record_key:
+      key_name              : GRCOF2
+      long_name             : Earth Gravity Spherical Harmonic Model Format Type
+      coverage_content_type : referenceInformation
+      data_type             : string
+      comment               : 1st column
+    degree_index:
+      long_name             : spherical harmonic degree l
+      coverage_content_type : referenceInformation
+      data_type             : int32
+      comment               : 2nd column
+    order_index:
+      long_name             : spherical harmonic order m
+      coverage_content_type : referenceInformation
+      data_type             : int32
+      comment               : 3rd column
+    clm:
+      long_name             : Clm coefficient; cosine coefficient for degree l and order m
+      data_type             : double precision
+      comment               : 4th column
+    slm:
+      long_name             : Slm coefficient; sine coefficient for degree l and order m
+      data_type             : double precision
+      comment               : 5th column
+    clm_std_dev:
+      long_name             : standard deviation of Clm
+      coverage_content_type : qualityInformation
+      data_type             : double precision
+      comment               : 6th column; values are uncalibrated
+    slm_std_dev:
+      long_name             : standard deviation of Slm
+      coverage_content_type : qualityInformation
+      data_type             : double precision
+      comment               : 7th column; values are uncalibrated
+    epoch_begin_time:
+      long_name             : epoch begin of Clm, Slm coefficients
+      time_format           : yyyymmdd.hhmm
+      coverage_content_type : referenceInformation
+      data_type             : string
+      comment               : 8th column
+    epoch_stop_time:
+      long_name             : epoch stop of Clm, Slm coefficients
+      time_format           : yyyymmdd.hhmm
+      coverage_content_type : referenceInformation
+      data_type             : string
+      comment               : 9th column
+    solution_flags:
+      long_name             : Coefficient adjustment and a priori flags
+      coverage_content_type : auxiliaryInformation
+      data_type             : byte
+      flag_meanings         :
+        - char 1 = Clm adjusted, y for yes and n for no
+        - char 2 = Slm adjusted, y for yes and n for no
+        - char 3 = stochastic a priori info for Clm, y for yes and n for no
+        - char 4 = stochastic a priori info for Slm, y for yes and n for no
+      comment               : 10th column
+    solution_comment:
+      long_name             : Comment when present
+      coverage_content_type : referenceInformation
+      data_type             : string
+      comment               : 11th column
+# End of YAML header
+GRCOF2    2    0 -4.84169570641e-04  0.00000000000e+00 7.7256e-12 0.0000e+00 20260901.0000 20261001.0000 ynnn
+GRCOF2    2    1 -6.07194531653e-10  1.60949633431e-09 1.7577e-12 2.0049e-12 20260901.0000 20261001.0000 yynn
+GRCOF2    2    2  2.43953946389e-06 -1.40032903594e-06 9.7749e-13 9.9591e-13 20260901.0000 20261001.0000 yynn
+GRCOF2    3    0  9.56997266192e-07  0.00000000000e+00 2.0110e-12 0.0000e+00 20260901.0000 20261001.0000 ynnn
+GRCOF2    3    1  2.03040278195e-06  2.48280573040e-07 7.7446e-13 7.7914e-13 20260901.0000 20261001.0000 yynn
+GRCOF2    3    2  9.04703795825e-07 -6.19151664467e-07 1.0439e-12 1.0108e-12 20260901.0000 20261001.0000 yynn
+GRCOF2    3    3  7.21404217034e-07  1.41441272949e-06 1.5144e-12 1.5271e-12 20260901.0000 20261001.0000 yynn
+GRCOF2    4    0  5.39895260416e-07  0.00000000000e+00 5.0483e-13 0.0000e+00 20260901.0000 20261001.0000 ynnn
+GRCOF2    4    1 -5.36373805717e-07 -4.73688899303e-07 3.8689e-13 3.9064e-13 20260901.0000 20261001.0000 yynn
+GRCOF2    4    2  3.50478502462e-07  6.62386146265e-07 4.9862e-13 5.0530e-13 20260901.0000 20261001.0000 yynn
+GRCOF2    4    3  9.90860258582e-07 -2.00952673528e-07 9.5200e-13 9.6535e-13 20260901.0000 20261001.0000 yynn
+GRCOF2    4    4 -1.88405156384e-07  3.08810741703e-07 9.2746e-13 9.1929e-13 20260901.0000 20261001.0000 yynn
