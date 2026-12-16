@@ -23,10 +23,11 @@ import ua.geodesy.gracegw.sh.ShCoefficients;
  * GM ({@code earth_gravity_param → value}), a ({@code mean_equator_radius → value}), приливну систему
  * ({@code permanent_tide_flag}) і {@code unused_days}. GM і a в центрів різні (a = 6378136,46 м у GFZ),
  * тому вони обов'язкові. Інтервал осереднення — з колонок дат GRCOF2: у JPL {@code time_coverage_end}
- * має вигляд …T23:59:59, а колонки дат однакові в усіх центрах.
+ * має вигляд …T23:59:59, а колонки дат у CSR і JPL — 00:00 першого дня і 00:00 дня після останнього.
  *
  * <p>Перевірки: 0 ≤ m ≤ n ≤ степеня із заголовка; немає повторів; присутні всі коефіцієнти n ≥ 2;
- * однакові дати в усіх рядках; дати узгоджені з назвою (перший день і останній день включно).
+ * однакові дати в усіх рядках; дні узгоджені з назвою (у GFZ дати можуть мати дріб доби — момент
+ * першого й останнього вимірювання; середину рахуємо з цих точних моментів).
  * Відсутні C̄00, C̄10, C̄11, S̄11 (JPL їх не подає) — нулі.
  */
 public final class GsmReader {
@@ -155,9 +156,14 @@ public final class GsmReader {
                 }
             }
         }
-        // Кінець у колонках дат виключний: останній день включно — це end − 1 доба.
-        if (!start.equals(name.start().atStartOfDay())
-                || !end.equals(name.endInclusive().plusDays(1).atStartOfDay())) {
+        // Узгодженість із назвою на рівні діб. Зазвичай кінець — 00:00 дня після останнього (виключно),
+        // але GFZ (RL06 для GRACE, окремі місяці RL06.3) записує фактичні моменти першого й останнього
+        // вимірювання з дробом доби: тоді кінець припадає на останній день із назви.
+        boolean startOk = start.toLocalDate().equals(name.start());
+        boolean endOk = end.toLocalTime().equals(java.time.LocalTime.MIDNIGHT)
+                ? end.toLocalDate().equals(name.endInclusive().plusDays(1))
+                : end.toLocalDate().equals(name.endInclusive());
+        if (!startOk || !endOk) {
             throw new GsmFormatException(file, 0, "дати " + start + " — " + end
                     + " не узгоджені з назвою (" + name.start() + " — " + name.endInclusive() + ")");
         }

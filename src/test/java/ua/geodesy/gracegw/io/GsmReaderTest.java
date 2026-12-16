@@ -186,6 +186,31 @@ class GsmReaderTest {
     }
 
     @Test
+    void acceptsFractionalDaysWithinNamedDays() throws IOException {
+        // Як у GFZ RL06 (GRACE): у колонках дат — момент першого й останнього вимірювання,
+        // наприклад 20020405.1516 (03:38) і 20020430.1724; дні мають збігатися з назвою.
+        String text = Files.readString(resource(CSR), StandardCharsets.UTF_8)
+                .replace("20261001.0000 20261101.0000", "20261001.1500 20261031.2500");
+        Path p = tmp.resolve(CSR);
+        Files.writeString(p, text, StandardCharsets.UTF_8);
+        GsmFile f = GsmReader.read(p);
+        assertEquals(LocalDateTime.of(2026, 10, 1, 3, 36), f.start());
+        assertEquals(LocalDateTime.of(2026, 10, 31, 6, 0), f.end());
+        assertEquals(DecimalYear.of(DecimalYear.midpoint(f.start(), f.end())), f.midYear());
+
+        // Дробовий кінець в іншому дні, ніж у назві, — помилка.
+        String bad = text.replace("20261031.2500", "20261030.2500");
+        Files.writeString(p, bad, StandardCharsets.UTF_8);
+        assertThrows(GsmFormatException.class, () -> GsmReader.read(p));
+    }
+
+    @Test
+    void unknownTideFlag() throws IOException {
+        Path p = corrupted("inclusive", "permanent tide status unknown");
+        assertEquals(TideSystem.UNKNOWN, GsmReader.read(p).tideSystem());
+    }
+
+    @Test
     void acceptsFortranExponent() throws IOException {
         Path p = corrupted("0.203039957007E-05", "0.203039957007D-05");
         assertEquals(0.203039957007e-5, GsmReader.read(p).coefficients().c(3, 1));
