@@ -51,4 +51,12 @@ final class ShConstants {
      * Покриває похибки десяткового запису кроків на кшталт 0,1° чи 0,25°, але не справжню некратність.
      */
     static final double GRID_STEP_TOLERANCE = 1e-9;
+
+    /**
+     * Запас вузлів квадратури Гауса–Лежандра понад ω = (N+1)·Δθ/2 в {@link IntegratedLegendre}.
+     * Похибка спадає як (e·ω/(8K))^{2K}: для вузьких смуг (ω ≲ 1) уже 10 вузлів дають ~10⁻³⁰,
+     * для широких — множник ≤ (e/8)^{2K}. Подвоєння K змінює результат на рівні округлення
+     * (тест IntegratedLegendreTest.doublingNodesDoesNotChangeResult).
+     */
+    static final int INTEGRATED_LEGENDRE_EXTRA_NODES = 10;
 }
