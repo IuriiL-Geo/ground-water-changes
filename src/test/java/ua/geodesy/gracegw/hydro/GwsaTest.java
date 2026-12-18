@@ -53,4 +53,23 @@ class GwsaTest {
         assertThrows(IllegalArgumentException.class, () -> Gwsa.ensemble(List.of(new double[2], new double[3])));
         assertThrows(IllegalArgumentException.class, () -> Gwsa.ensemble(List.of()));
     }
+
+    @Test
+    void surfaceWaterIsRemovedBeforeGain() {
+        double[] twsa = {10, -20, 30};
+        double[] sm = {1, 2, 3};
+        double[] swe = {0, 1, 0};
+        double[] cws = {0.5, 0.5, 0.5};
+        double[] sws = {4, -8, Double.NaN};
+        // ΔGWS = k·(ΔTWS − ΔSWS_f) − ΔSM − ΔSWE − ΔCWS
+        double[] g = Gwsa.compute(twsa, 1.5, sm, swe, cws, sws);
+        assertEquals(1.5 * (10 - 4) - 1 - 0 - 0.5, g[0], 1e-12);
+        assertEquals(1.5 * (-20 + 8) - 2 - 1 - 0.5, g[1], 1e-12);
+        assertTrue(Double.isNaN(g[2]));
+        // Без поверхневих вод — та сама формула, що й раніше.
+        double[] zero = new double[3];
+        assertArrayEquals(Gwsa.compute(twsa, 1.5, sm, swe, cws),
+                Gwsa.compute(twsa, 1.5, sm, swe, cws, zero), 0.0);
+        assertThrows(IllegalArgumentException.class, () -> Gwsa.compute(twsa, 1.5, sm, swe, cws, new double[2]));
+    }
 }

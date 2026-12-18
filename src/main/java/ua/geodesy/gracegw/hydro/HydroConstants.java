@@ -68,6 +68,12 @@ public final class HydroConstants {
      */
     public static final java.time.YearMonth SWS_CLIMATOLOGY_END = java.time.YearMonth.of(2022, 1);
 
+    /** Множник км³ → м³. */
+    static final double KM3_TO_M3 = 1e9;
+
+    /** Множник м → мм. */
+    static final double M_TO_MM = 1e3;
+
     /** Кількість календарних місяців. */
     static final int MONTHS_PER_YEAR = 12;
 }

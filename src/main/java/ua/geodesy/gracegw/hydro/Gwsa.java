@@ -7,7 +7,12 @@ import java.util.List;
  * <pre>  ΔGWS(t) = k·ΔTWS_GRACE(t) − ΔSM(t) − ΔSWE(t) − ΔCWS(t),</pre>
  * де k — коефіцієнт підсилення ({@link GainFactors}), а ΔSM, ΔSWE, ΔCWS — аномалії моделі суші без
  * згладжування, осереднені по тому самому регіону. Усі аномалії — відносно того самого опорного періоду.
- * Поверхневі води (водосховища) на цьому етапі не віднімаються.
+ *
+ * <p>З поверхневими водами (водосховища, {@link SurfaceWater}):
+ * <pre>  ΔGWS(t) = k·[ΔTWS_GRACE(t) − ΔSWS_f(t)] − ΔSM(t) − ΔSWE(t) − ΔCWS(t),</pre>
+ * де ΔSWS_f — маса водосховищ після того самого шляху даних GRACE (фільтр, N). Її віднімають до множення
+ * на k: k оцінено для розподіленої маси суші, а для зосередженої маси водосховища підсилення інше; повну
+ * масу водосховища вже враховано у ΔSWS_f точно тим шляхом, яким її бачить GRACE.
  *
  * <p>Ансамбль — кілька варіантів (центри обробки × моделі суші × фільтри). Його середнє — оцінка
  * GWSA, а розкид — оцінка систематичної похибки (план, розд. 5).
@@ -37,6 +42,23 @@ public final class Gwsa {
             g[k] = gain * twsa[k] - sm[k] - swe[k] - cws[k];
         }
         return g;
+    }
+
+    /**
+     * ΔGWS = k·(ΔTWS − ΔSWS_f) − ΔSM − ΔSWE − ΔCWS; NaN у будь-якому ряді дає NaN.
+     *
+     * @param swsFiltered маса водосховищ після шляху даних GRACE, мм
+     */
+    public static double[] compute(double[] twsa, double gain, double[] sm, double[] swe, double[] cws,
+            double[] swsFiltered) {
+        if (swsFiltered.length != twsa.length) {
+            throw new IllegalArgumentException("Ряди різної довжини");
+        }
+        double[] reduced = new double[twsa.length];
+        for (int k = 0; k < twsa.length; k++) {
+            reduced[k] = twsa[k] - swsFiltered[k];
+        }
+        return compute(reduced, gain, sm, swe, cws);
     }
 
     /** Середнє, розкид і межі ансамблю рядів однакової довжини. */

@@ -122,17 +122,7 @@ public final class GainFactors {
                 }
             }
         }
-        ShCoefficients h = ShAnalysis.blockMeans(filled, modelGrid, nmax);
-        ShCoefficients stokes = new ShCoefficients(nmax);
-        for (int n = 1; n <= nmax; n++) {
-            for (int m = 0; m <= n; m++) {
-                stokes.setC(n, m, h.c(n, m) / f[n]);
-                if (m > 0) {
-                    stokes.setS(n, m, h.s(n, m) / f[n]);
-                }
-            }
-        }
-        double[][] x = ShSynthesis.grid(chain.apply(stokes), synthWeights, target);
+        double[][] x = gracePath(filled, modelGrid, target, chain, f, synthWeights, nmax);
 
         years.add(decimalYear);
         modelMasks.forEach((k, m) -> truth.get(k).add(m.mean(field)));
@@ -187,6 +177,25 @@ public final class GainFactors {
         }
         return new Result(t, Collections.unmodifiableMap(gain), Collections.unmodifiableMap(ya),
                 Collections.unmodifiableMap(xa), cg);
+    }
+
+    /**
+     * Шлях даних GRACE для поля EWH без пропусків: аналіз середніх по клітинках до N, коефіцієнти Стокса
+     * C̄ₙₘ = hₙₘ/fₙ з C̄₀₀ = 0 (степінь 1 лишається), фільтр і синтез з вагами fₙ·βₙ на сітці {@code target}.
+     */
+    static double[][] gracePath(double[][] field, GeographicGrid grid, GeographicGrid target, FilterChain chain,
+            double[] f, double[] synthWeights, int nmax) {
+        ShCoefficients h = ShAnalysis.blockMeans(field, grid, nmax);
+        ShCoefficients stokes = new ShCoefficients(nmax);
+        for (int n = 1; n <= nmax; n++) {
+            for (int m = 0; m <= n; m++) {
+                stokes.setC(n, m, h.c(n, m) / f[n]);
+                if (m > 0) {
+                    stokes.setS(n, m, h.s(n, m) / f[n]);
+                }
+            }
+        }
+        return ShSynthesis.grid(chain.apply(stokes), synthWeights, target);
     }
 
     /** k за місяцями без NaN; NaN, якщо даних немає. */
