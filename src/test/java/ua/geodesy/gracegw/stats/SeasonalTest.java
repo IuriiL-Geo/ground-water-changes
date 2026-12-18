@@ -44,4 +44,47 @@ class SeasonalTest {
         assertTrue(Double.isNaN(a[1]));
         assertEquals(1.0, a[2], 0.0);
     }
+
+    @Test
+    void removesLinearTrendIgnoringGaps() {
+        double[] t = new double[40];
+        double[] y = new double[40];
+        double[] wiggle = new double[40];
+        for (int k = 0; k < t.length; k++) {
+            t[k] = 2004 + k / 12.0;
+            wiggle[k] = (k % 2 == 0 ? 1 : -1);   // знакозмінний залишок: ортогональний до зсуву і майже до тренду
+            y[k] = 5 - 3 * (t[k] - 2004) + wiggle[k];
+        }
+        y[7] = Double.NaN;
+        y[8] = Double.NaN;
+        double[] r = Seasonal.removeTrend(t, y);
+        assertTrue(Double.isNaN(r[7]) && Double.isNaN(r[8]));
+        double mean = 0;
+        double slope = 0;
+        double tm = 0;
+        int n = 0;
+        for (int k = 0; k < t.length; k++) {
+            if (!Double.isNaN(r[k])) {
+                tm += t[k];
+                n++;
+            }
+        }
+        tm /= n;
+        for (int k = 0; k < t.length; k++) {
+            if (!Double.isNaN(r[k])) {
+                mean += r[k];
+                slope += r[k] * (t[k] - tm);
+                assertEquals(wiggle[k], r[k], 0.1, "залишок " + k);
+            }
+        }
+        // залишки МНК ортогональні до сталої і до часу
+        assertEquals(0.0, mean, 1e-9);
+        assertEquals(0.0, slope, 1e-9);
+    }
+
+    @Test
+    void trendNeedsTwoValues() {
+        double[] r = Seasonal.removeTrend(new double[] {1, 2}, new double[] {3, Double.NaN});
+        assertTrue(Double.isNaN(r[0]) && Double.isNaN(r[1]));
+    }
 }
