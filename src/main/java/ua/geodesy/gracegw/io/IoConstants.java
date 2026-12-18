@@ -1,6 +1,8 @@
 package ua.geodesy.gracegw.io;
 
 import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.Set;
 
 /** Константи форматів вхідних файлів і часових шкал. */
 final class IoConstants {
@@ -63,4 +65,26 @@ final class IoConstants {
 
     /** Формат значень (мм EWH): 3 знаки — 1 мкм, значно менше за похибку GRACE (~10 мм). */
     static final String TS_VALUE_FORMAT = "%.3f";
+
+    // ---- Читання сіток netCDF ----
+
+    /**
+     * Відносний допуск рівномірності координат (частка кроку). Координати у файлах бувають float32
+     * (відносна точність ~6·10⁻⁸, для 360° — ~2·10⁻⁵°), тому 10⁻⁴ кроку відрізняє округлення від
+     * справді нерівномірної осі.
+     */
+    static final double COORDINATE_STEP_TOLERANCE = 1e-4;
+
+    /** Множники переведення одиниць еквівалентної водної товщі в мм (атрибут {@code units}, нижній регістр). */
+    static final Map<String, Double> MM_PER_UNIT = Map.of(
+            "mm", 1.0, "millimeters", 1.0, "millimetres", 1.0,
+            "cm", 10.0, "centimeters", 10.0, "centimetres", 10.0,
+            "m", 1000.0, "meters", 1000.0, "metres", 1000.0);
+
+    /**
+     * Календарі CF (розд. 4.4.1), тотожні григоріанському для дат після 1582 р. — єдині, що мають сенс
+     * для даних GRACE і моделей; решта (noleap, 360_day тощо) — помилка.
+     */
+    static final Set<String> CF_STANDARD_CALENDARS = Set.of(
+            "standard", "gregorian", "proleptic_gregorian");
 }
