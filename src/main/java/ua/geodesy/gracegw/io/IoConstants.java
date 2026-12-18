@@ -31,4 +31,28 @@ final class IoConstants {
 
     /** Кількість полів рядка даних TN-14 (формат F7.1,F10.4,E22.13,2F8.4,E22.13,2F8.4,F8.1,F10.4). */
     static final int TN14_FIELDS = 10;
+
+    // ---- Запис сіток netCDF-3 ----
+
+    /**
+     * Початок відліку часу в записаних файлах netCDF: 2002-01-01 00:00 UTC — той самий, що в масконах
+     * JPL і CSR RL06.3, тож час власних сіток і масконів збігається числами.
+     */
+    static final LocalDateTime NC_TIME_EPOCH = LocalDateTime.of(2002, 1, 1, 0, 0);
+
+    /** Атрибут {@code units} часу за конвенцією CF (розд. 4.4) для {@link #NC_TIME_EPOCH}. */
+    static final String NC_TIME_UNITS = "days since 2002-01-01 00:00:00";
+
+    /** Версія конвенцій CF, якій відповідають записані файли. */
+    static final String CF_CONVENTIONS = "CF-1.8";
+
+    /**
+     * Значення атрибута {@code node_offset}, що означає реєстрацію за клітинками (pixel registration)
+     * у форматі сіток GMT (GMT Technical Reference, «Grid registration»; 0 — за вузлами).
+     */
+    static final int GMT_PIXEL_REGISTRATION = 1;
+
+    /** Каталог сирих даних (лише читання, CLAUDE.md): записувати туди заборонено. */
+    static final String RAW_DATA_PARENT = "data";
+    static final String RAW_DATA_DIR = "raw";
 }
