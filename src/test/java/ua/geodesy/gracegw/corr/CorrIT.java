@@ -21,6 +21,7 @@ import org.hipparchus.stat.regression.SimpleRegression;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import ua.geodesy.gracegw.corr.LoveNumbers.Frame;
+import ua.geodesy.gracegw.corr.MasconGain.GainPolicy;
 import ua.geodesy.gracegw.corr.MonthlySelection.OverlapPolicy;
 import ua.geodesy.gracegw.io.GridSeries;
 import ua.geodesy.gracegw.io.GsmCatalog;
@@ -29,6 +30,7 @@ import ua.geodesy.gracegw.io.GsmFileName;
 import ua.geodesy.gracegw.io.GsmReader;
 import ua.geodesy.gracegw.io.LowDegreeRecord;
 import ua.geodesy.gracegw.io.MasconReader;
+import ua.geodesy.gracegw.io.NetcdfGridReader;
 import ua.geodesy.gracegw.io.NetcdfGridReader.Region;
 import ua.geodesy.gracegw.io.Tn13Reader;
 import ua.geodesy.gracegw.io.Tn14Reader;
@@ -210,6 +212,51 @@ class CorrIT {
                     + "тренд %.2f і %.2f мм/рік%n", c[0], a.length, r, trend(tt, a), trend(tt, b));
             assertTrue(a.length >= 255, c[0]);
             assertTrue(r > 0.5, c[0] + ": r = " + r);
+        }
+    }
+
+    /** Середнє з вагами площ для кожного шару ряду. */
+    private static double[] areaMean(GridSeries s) {
+        GeographicGrid g = s.grid();
+        double[] out = new double[s.size()];
+        for (int k = 0; k < s.size(); k++) {
+            double sum = 0;
+            double area = 0;
+            for (int i = 0; i < g.nlat(); i++) {
+                for (int j = 0; j < g.nlon(); j++) {
+                    sum += g.cellArea(i, j) * s.values()[k][i][j];
+                    area += g.cellArea(i, j);
+                }
+            }
+            out[k] = sum / area;
+        }
+        return out;
+    }
+
+    @Test
+    void jplGainPolicies() throws IOException {
+        Optional<Path> jpl = latest(RAW.resolve("mascons/JPL"), "GRCTellus.JPL.*.nc");
+        assumeTrue(jpl.isPresent(), "немає масконів JPL");
+        GridSeries masc = MasconReader.readEwh(jpl.get(), UKRAINE);
+        double[][] scale = NetcdfGridReader.read(jpl.get(), "scale_factor", UKRAINE).values()[0];
+        double[][] land = NetcdfGridReader.read(jpl.get(), "land_mask", UKRAINE).values()[0];
+        double[] t = new double[masc.size()];
+        for (int k = 0; k < t.length; k++) {
+            t[k] = masc.decimalYear(k);
+        }
+        double[] base = areaMean(masc);
+        double sdBase = new org.hipparchus.stat.descriptive.moment.StandardDeviation().evaluate(base);
+        System.out.println("Маскони JPL над регіоном, правила коефіцієнтів підсилення:");
+        for (GainPolicy p : GainPolicy.values()) {
+            MasconGain.Result r = MasconGain.apply(masc, scale, land, p);
+            double[] y = areaMean(r.series());
+            double sd = new org.hipparchus.stat.descriptive.moment.StandardDeviation().evaluate(y);
+            System.out.printf(Locale.ROOT, "  %-17s клітинок %3d (від'ємних на суходолі %d): тренд %.2f мм/рік, "
+                    + "СКВ ряду %.1f мм (×%.3f), r з NONE %.4f%n", p, r.changedCells(), r.negativeCells(),
+                    trend(t, y), sd, sd / sdBase, new PearsonsCorrelation().correlation(base, y));
+            if (p != GainPolicy.NONE) {
+                assertEquals(15, r.negativeCells());
+            }
         }
     }
 }
