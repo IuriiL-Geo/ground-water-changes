@@ -129,22 +129,29 @@ class HydroIT {
         }
     }
 
-    private static CorrectedSeries.Series csr;
+    private static Map<String, CorrectedSeries.Series> centres;
 
-    /** Ряд CSR з усіма поправками (corr), один раз на запуск. */
-    static synchronized CorrectedSeries.Series csr() throws IOException {
-        if (csr == null) {
-            csr = RawCorrectedSeries.build(RawCorrectedSeries.gia()).get("CSR");
+    /** Ряди CSR, JPL, GFZ з усіма поправками (corr), один раз на запуск. */
+    static synchronized Map<String, CorrectedSeries.Series> centres() throws IOException {
+        if (centres == null) {
+            centres = RawCorrectedSeries.build(RawCorrectedSeries.gia());
         }
-        return csr;
+        return centres;
     }
 
-    /** Середня TWSA GRACE (CSR, DDK3, n ≤ 60) по масках сітки 0,5°: місяці і ряди регіонів. */
+    static CorrectedSeries.Series csr() throws IOException {
+        return centres().get("CSR");
+    }
+
+    /** Середня TWSA GRACE (n ≤ 60) по масках сітки 0,5°: місяці і ряди регіонів. */
     record Grace(List<YearMonth> months, double[] years, Map<String, double[]> series) {
     }
 
     static Grace grace(FilterChain chain, Map<String, RegionMask> masks) throws IOException {
-        CorrectedSeries.Series s = csr();
+        return grace(csr(), chain, masks);
+    }
+
+    static Grace grace(CorrectedSeries.Series s, FilterChain chain, Map<String, RegionMask> masks) throws IOException {
         double[] ewh = RawCorrectedSeries.ewhWeights(LoveNumbers.Set.LOADDEF2019, s.radius(), NMAX);
         double[] beta = chain.degreeWeights(s.radius(), NMAX);
         double[] w = new double[NMAX + 1];
@@ -325,6 +332,184 @@ class HydroIT {
         for (GainFactors.Result r : res.values()) {
             double k = r.regionGain().get(StudyRegions.UKRAINE);
             assertTrue(k > 1.0 && k < 2.0, "k України = " + k);
+        }
+    }
+
+    // ---- GWSA ----
+
+    /** Тренд (мм/рік), річна амплітуда (мм) за МНК: зсув, тренд, річна і піврічна гармоніки (план, розд. 4). */
+    static double[] trendAnnual(double[] t, double[] y) {
+        List<double[]> rows = new ArrayList<>();
+        for (int k = 0; k < t.length; k++) {
+            if (!Double.isNaN(y[k])) {
+                rows.add(new double[] {t[k], y[k]});
+            }
+        }
+        double[][] x = new double[rows.size()][5];
+        double[] yy = new double[rows.size()];
+        for (int k = 0; k < rows.size(); k++) {
+            double tk = rows.get(k)[0];
+            x[k] = new double[] {tk - 2015, Math.cos(2 * Math.PI * tk), Math.sin(2 * Math.PI * tk),
+                Math.cos(4 * Math.PI * tk), Math.sin(4 * Math.PI * tk)};
+            yy[k] = rows.get(k)[1];
+        }
+        OLSMultipleLinearRegression ols = new OLSMultipleLinearRegression();
+        ols.newSampleData(yy, x);
+        double[] b = ols.estimateRegressionParameters();
+        return new double[] {b[1], Math.hypot(b[2], b[3])};
+    }
+
+    /** Середні по регіонах k за трьома моделями GLDAS для фільтра. */
+    static Map<String, Double> meanGain(FilterChain chain) throws IOException {
+        Map<String, Double> sum = new LinkedHashMap<>();
+        int n = 0;
+        for (LandModel m : LandModel.values()) {
+            if (m.isGlobal()) {
+                gain(m, chain).regionGain().forEach((r, k) -> sum.merge(r, k, Double::sum));
+                n++;
+            }
+        }
+        int cnt = n;
+        sum.replaceAll((r, k) -> k / cnt);
+        return sum;
+    }
+
+    /** Члени ансамблю GWSA (центр_модель → ряд) на спільній осі місяців для одного регіону. */
+    static Map<String, double[]> members(String region, List<YearMonth> axis, Map<String, Grace> grace,
+            Map<LandModel, ModelStorage> models, Map<String, Double> gain) {
+        Map<String, double[]> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Grace> g : grace.entrySet()) {
+            Map<YearMonth, Integer> idx = new java.util.HashMap<>();
+            for (int k = 0; k < g.getValue().months().size(); k++) {
+                idx.put(g.getValue().months().get(k), k);
+            }
+            double[] tw = new double[axis.size()];
+            for (int k = 0; k < tw.length; k++) {
+                Integer i = idx.get(axis.get(k));
+                tw[k] = i == null ? Double.NaN : g.getValue().series().get(region)[i];
+            }
+            for (Map.Entry<LandModel, ModelStorage> m : models.entrySet()) {
+                ModelStorage s = m.getValue();
+                out.put(g.getKey() + "_" + m.getKey(), Gwsa.compute(tw, gain.get(region),
+                        s.aligned(region, ModelStorage.Component.SM, axis),
+                        s.aligned(region, ModelStorage.Component.SWE, axis),
+                        s.aligned(region, ModelStorage.Component.CWS, axis)));
+            }
+        }
+        return out;
+    }
+
+    @Test
+    void groundwaterEnsemble() throws IOException {
+        assumeTrue(Files.exists(NATURAL_EARTH) && Files.exists(HYDROBASINS) && Files.isDirectory(DDK_DIR)
+                && Files.isDirectory(GLDAS), "немає меж, DDK або GLDAS");
+        Map<String, RegionMask> masks05 = masksOn(GRID);
+        Map<LandModel, ModelStorage> models = new LinkedHashMap<>();
+        for (LandModel m : LandModel.values()) {
+            Path dir = modelDir(m);
+            if (Files.isDirectory(dir) && !m.files(dir).isEmpty()) {
+                models.put(m, ModelStorage.read(m, dir, REGION, HydroIT::masksOn).anomalies(RawCorrectedSeries.REF));
+            }
+        }
+        List<FilterChain> chains = List.of(FilterChain.ddk(DdkFilter.Level.DDK3, DDK_DIR),
+                FilterChain.ddk(DdkFilter.Level.DDK2, DDK_DIR), FilterChain.gauss(300e3));
+        Files.createDirectories(OUT);
+        try (PrintWriter sum = new PrintWriter(Files.newBufferedWriter(OUT.resolve("gwsa_summary.txt"),
+                StandardCharsets.UTF_8))) {
+            sum.printf(Locale.ROOT, "# GWSA = k·TWSA − SM − SWE − CWS; ансамбль %d центри × %d моделі %s; "
+                    + "тренд і річна амплітуда — МНК (зсув, тренд, 1 і 2 цикли/рік)%n", centres().size(), models.size(),
+                    models.keySet());
+            sum.println("# фільтр регіон k місяців тренд_TWSA тренд_SM+SWE+CWS тренд_GWSA тренд_мін тренд_макс "
+                    + "ампл_GWSA розкид_сер_мм");
+            for (FilterChain chain : chains) {
+                Map<String, Double> gain = meanGain(chain);
+                Map<String, Grace> grace = new LinkedHashMap<>();
+                java.util.TreeSet<YearMonth> all = new java.util.TreeSet<>();
+                for (Map.Entry<String, CorrectedSeries.Series> c : centres().entrySet()) {
+                    Grace g = grace(c.getValue(), chain, masks05);
+                    grace.put(c.getKey(), g);
+                    all.addAll(g.months());
+                }
+                List<YearMonth> axis = new ArrayList<>(all);
+                double[] t = axis.stream().mapToDouble(ModelStorage::midMonth).toArray();
+                for (String region : masks05.keySet()) {
+                    Map<String, double[]> mem = members(region, axis, grace, models, gain);
+                    Gwsa.Ensemble e = Gwsa.ensemble(new ArrayList<>(mem.values()));
+                    double[] tr = trendAnnual(t, e.mean());
+                    double tmin = Double.POSITIVE_INFINITY;
+                    double tmax = Double.NEGATIVE_INFINITY;
+                    for (double[] m : mem.values()) {
+                        double v = trendAnnual(t, m)[0];
+                        tmin = Math.min(tmin, v);
+                        tmax = Math.max(tmax, v);
+                    }
+                    // Тренди складників: k·TWSA (середнє центрів) і SM+SWE+CWS (середнє моделей).
+                    List<double[]> tw = new ArrayList<>();
+                    for (Grace g : grace.values()) {
+                        double[] x = new double[axis.size()];
+                        Map<YearMonth, Integer> idx = new java.util.HashMap<>();
+                        for (int k = 0; k < g.months().size(); k++) {
+                            idx.put(g.months().get(k), k);
+                        }
+                        for (int k = 0; k < x.length; k++) {
+                            Integer i = idx.get(axis.get(k));
+                            x[k] = i == null ? Double.NaN : gain.get(region) * g.series().get(region)[i];
+                        }
+                        tw.add(x);
+                    }
+                    List<double[]> st = new ArrayList<>();
+                    for (ModelStorage s : models.values()) {
+                        double[] a = s.aligned(region, ModelStorage.Component.SM, axis);
+                        double[] b = s.aligned(region, ModelStorage.Component.SWE, axis);
+                        double[] c = s.aligned(region, ModelStorage.Component.CWS, axis);
+                        double[] x = new double[a.length];
+                        for (int k = 0; k < x.length; k++) {
+                            x[k] = a[k] + b[k] + c[k];
+                        }
+                        st.add(x);
+                    }
+                    double[] twMean = Gwsa.ensemble(tw).mean();
+                    double[] stMean = Gwsa.ensemble(st).mean();
+                    double trT = trendAnnual(t, twMean)[0];
+                    double trS = trendAnnual(t, stMean)[0];
+                    double meanSpread = java.util.Arrays.stream(e.spread()).filter(v -> !Double.isNaN(v)).average()
+                            .orElse(Double.NaN);
+                    int nm = (int) java.util.Arrays.stream(e.mean()).filter(v -> !Double.isNaN(v)).count();
+                    sum.printf(Locale.ROOT, "%-6s %-22s %5.3f %4d %7.2f %7.2f %7.2f %7.2f %7.2f %6.1f %6.1f%n",
+                            chain.name(), region, gain.get(region), nm, trT, trS, tr[0], tmin, tmax, tr[1], meanSpread);
+                    if (chain.name().equals("DDK3")) {
+                        writeSeries(OUT.resolve("gwsa_" + region + ".txt"), region, t, twMean, stMean, mem, e);
+                        if (region.equals(StudyRegions.UKRAINE)) {
+                            System.out.printf(Locale.ROOT, "GWSA України: місяців %d, тренд %.2f мм/рік (члени %.2f…%.2f),"
+                                    + " TWSA·k %.2f, SM+SWE+CWS %.2f, річна амплітуда %.1f мм, розкид %.1f мм%n", nm,
+                                    tr[0], tmin, tmax, trT, trS, tr[1], meanSpread);
+                            assertTrue(nm > 250, "місяців GWSA " + nm);
+                            assertTrue(tr[1] > 5 && tr[1] < 150, "річна амплітуда " + tr[1]);
+                            assertTrue(Math.abs(tr[0]) < 30, "тренд " + tr[0]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static void writeSeries(Path file, String region, double[] t, double[] twsa, double[] storage,
+            Map<String, double[]> mem, Gwsa.Ensemble e) throws IOException {
+        try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(file, StandardCharsets.UTF_8))) {
+            w.printf(Locale.ROOT, "# GWSA регіону %s, мм (DDK3, k — середнє GLDAS); аномалії відносно %.1f-%.3f%n",
+                    region, RawCorrectedSeries.REF.startYear(), RawCorrectedSeries.REF.endYear());
+            w.println("# kTWSA — k·TWSA, середнє центрів; SM+SWE+CWS — середнє моделей; далі члени центр_модель");
+            w.print("# decimal_year mean spread min max count kTWSA SM+SWE+CWS");
+            mem.keySet().forEach(k -> w.print(" " + k));
+            w.println();
+            for (int k = 0; k < t.length; k++) {
+                w.printf(Locale.ROOT, "%.4f %.2f %.2f %.2f %.2f %d %.2f %.2f", t[k], e.mean()[k], e.spread()[k],
+                        e.min()[k], e.max()[k], e.count()[k], twsa[k], storage[k]);
+                for (double[] m : mem.values()) {
+                    w.printf(Locale.ROOT, " %.2f", m[k]);
+                }
+                w.println();
+            }
         }
     }
 }
