@@ -399,7 +399,7 @@ class WellsIT {
         return s.length % 2 == 1 ? s[s.length / 2] : 0.5 * (s[s.length / 2 - 1] + s[s.length / 2]);
     }
 
-    private static double[] onAxis(HydroIT.Grace g, String region, List<YearMonth> axis) {
+    static double[] onAxis(HydroIT.Grace g, String region, List<YearMonth> axis) {
         Map<YearMonth, Integer> idx = new HashMap<>();
         for (int k = 0; k < g.months().size(); k++) {
             idx.put(g.months().get(k), k);
