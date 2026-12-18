@@ -31,27 +31,47 @@ import ua.geodesy.gracegw.sh.GeographicGrid;
  *   <li>ERA5-Land, місячні середні (Muñoz-Sabater et al., 2021): об'ємна волога 4 шарів × товщина шару,
  *       водний еквівалент снігу (sd) і вода на поверхні рослин і ґрунту (src, skin reservoir), м в. е.</li>
  * </ul>
+ * Окремо — волога товщі 0–1 м (SM_TOP) для порівняння з кореневою зоною ESA CCI SM (Pasik et al., 2023):
+ * Noah — шари 0–10, 10–40, 40–100 см; CLSM — коренева зона 0–100 см; ERA5-Land — шари 0–7, 7–28, 28–100 см.
+ * У VIC шар 2 має змінну товщину, межі 1 м немає — SM_TOP = NaN.
  */
 public enum LandModel {
     NOAH("GLDAS_NOAH10_M.A*.nc4",
             List.of(kg("SoilMoi0_10cm_inst"), kg("SoilMoi10_40cm_inst"), kg("SoilMoi40_100cm_inst"),
                     kg("SoilMoi100_200cm_inst")),
-            kg("SWE_inst"), kg("CanopInt_inst"), null),
+            kg("SWE_inst"), kg("CanopInt_inst"), null, 3),
     CLSM("GLDAS_CLSM10_M.A*.nc4", List.of(kg("SoilMoist_RZ_inst")), kg("SWE_inst"), kg("CanopInt_inst"),
-            kg("TWS_inst")),
+            kg("TWS_inst"), 1),
     VIC("GLDAS_VIC10_M.A*.nc4",
             List.of(kg("SoilMoi0_30cm_inst"), kg("SoilMoi_depth2_inst"), kg("SoilMoi_depth3_inst")),
-            kg("SWE_inst"), kg("CanopInt_inst"), null),
+            kg("SWE_inst"), kg("CanopInt_inst"), null, 0),
     ERA5LAND("era5land_monthly_[0-9][0-9][0-9][0-9]{.nc,_*.nc}",
             List.of(layer("swvl1", 0), layer("swvl2", 1), layer("swvl3", 2), layer("swvl4", 3)),
-            new Term("sd", MILLIMETRES_PER_METRE), new Term("src", MILLIMETRES_PER_METRE), null);
+            new Term("sd", MILLIMETRES_PER_METRE), new Term("src", MILLIMETRES_PER_METRE), null, 3);
 
     /** Змінна файлу і множник переведення в мм шару води. */
     public record Term(String variable, double factor) {
     }
 
-    /** Складники запасів на сітці, мм; NaN — немає даних (океан, внутрішні водойми). */
-    public record Components(double[][] sm, double[][] swe, double[][] cws, double[][] tws) {
+    /**
+     * Складники запасів на сітці, мм; NaN — немає даних (океан, внутрішні водойми). {@code smTop} —
+     * волога товщі 0–1 м (NaN, якщо модель такої межі не має).
+     */
+    public record Components(double[][] sm, double[][] swe, double[][] cws, double[][] tws, double[][] smTop) {
+
+        /** Складники без вологи 0–1 м (поле {@code smTop} заповнюється NaN). */
+        public Components(double[][] sm, double[][] swe, double[][] cws, double[][] tws) {
+            this(sm, swe, cws, tws, nanLike(sm));
+        }
+
+        private static double[][] nanLike(double[][] f) {
+            double[][] out = new double[f.length][];
+            for (int i = 0; i < f.length; i++) {
+                out[i] = new double[f[i].length];
+                java.util.Arrays.fill(out[i], Double.NaN);
+            }
+            return out;
+        }
     }
 
     /** Один місяць моделі: сітка і складники. */
@@ -71,13 +91,21 @@ public enum LandModel {
     private final Term snow;
     private final Term canopy;
     private final Term total;
+    /** Кількість перших шарів {@code soil}, що разом дають товщу 0–1 м (0 — межі 1 м немає). */
+    private final int topLayers;
 
-    LandModel(String fileGlob, List<Term> soil, Term snow, Term canopy, Term total) {
+    LandModel(String fileGlob, List<Term> soil, Term snow, Term canopy, Term total, int topLayers) {
         this.fileGlob = fileGlob;
         this.soil = soil;
         this.snow = snow;
         this.canopy = canopy;
         this.total = total;
+        this.topLayers = topLayers;
+    }
+
+    /** Чи має модель вологу товщі 0–1 м (SM_TOP). */
+    public boolean hasTopMetre() {
+        return topLayers > 0;
     }
 
     /** Чи глобальне поле моделі (GLDAS) — потрібне для коефіцієнтів підсилення. */
@@ -115,20 +143,28 @@ public enum LandModel {
         double[][] swe = new double[nlat][nlon];
         double[][] cws = new double[nlat][nlon];
         double[][] tws = new double[nlat][nlon];
+        double[][] top = new double[nlat][nlon];
         for (int i = 0; i < nlat; i++) {
             for (int j = 0; j < nlon; j++) {
                 double s = 0;
-                for (Term t : soil) {
-                    s += t.factor() * fields.get(t.variable())[i][j];
+                double st = hasTopMetre() ? 0 : Double.NaN;
+                for (int l = 0; l < soil.size(); l++) {
+                    Term t = soil.get(l);
+                    double v = t.factor() * fields.get(t.variable())[i][j];
+                    s += v;
+                    if (l < topLayers) {
+                        st += v;
+                    }
                 }
                 sm[i][j] = s;
+                top[i][j] = st;
                 swe[i][j] = snow.factor() * fields.get(snow.variable())[i][j];
                 cws[i][j] = canopy.factor() * fields.get(canopy.variable())[i][j];
                 tws[i][j] = total != null ? total.factor() * fields.get(total.variable())[i][j]
                         : sm[i][j] + swe[i][j] + cws[i][j];
             }
         }
-        return new Components(sm, swe, cws, tws);
+        return new Components(sm, swe, cws, tws, top);
     }
 
     /** Файли моделі в каталозі, відсортовані за іменем (тобто за часом). */

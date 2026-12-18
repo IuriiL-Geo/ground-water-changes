@@ -65,6 +65,37 @@ class LandModelTest {
     }
 
     @Test
+    void topMetreSumsLayersDownToOneMetre() {
+        // Noah: 0–10, 10–40, 40–100 см; шар 100–200 см у товщу 0–1 м не входить.
+        LandModel.Components n = LandModel.NOAH.combine(fields(LandModel.NOAH, Map.of(
+                "SoilMoi0_10cm_inst", 30.0, "SoilMoi10_40cm_inst", 80.0, "SoilMoi40_100cm_inst", 150.0,
+                "SoilMoi100_200cm_inst", 240.0)));
+        assertEquals(260.0, n.smTop()[0][0], 1e-12);
+        // ERA5-Land: шари 0–7, 7–28, 28–100 см (θ = 0,3 · 1 м · 1000 = 300 мм).
+        LandModel.Components e = LandModel.ERA5LAND.combine(fields(LandModel.ERA5LAND, Map.of(
+                "swvl1", 0.3, "swvl2", 0.3, "swvl3", 0.3, "swvl4", 0.3)));
+        assertEquals(300.0, e.smTop()[0][1], 1e-9);
+        // CLSM: волога кореневої зони 0–100 см — уся SM моделі.
+        LandModel.Components c = LandModel.CLSM.combine(fields(LandModel.CLSM, Map.of("SoilMoist_RZ_inst", 300.0)));
+        assertEquals(300.0, c.smTop()[0][0], 1e-12);
+    }
+
+    @Test
+    void vicHasNoTopMetre() {
+        // Шар 2 VIC має змінну товщину: межі 1 м у моделі немає.
+        LandModel.Components v = LandModel.VIC.combine(fields(LandModel.VIC, Map.of("SoilMoi0_30cm_inst", 20.0)));
+        assertTrue(Double.isNaN(v.smTop()[0][0]));
+        assertTrue(!LandModel.VIC.hasTopMetre() && LandModel.NOAH.hasTopMetre());
+    }
+
+    @Test
+    void fourComponentConstructorLeavesTopMetreEmpty() {
+        double[][] f = {{1.0, 2.0}};
+        LandModel.Components c = new LandModel.Components(f, f, f, f);
+        assertTrue(Double.isNaN(c.smTop()[0][0]) && Double.isNaN(c.smTop()[0][1]));
+    }
+
+    @Test
     void missingValuesPropagate() {
         Map<String, double[][]> f = fields(LandModel.NOAH, Map.of());
         f.get("SWE_inst")[0][1] = Double.NaN;

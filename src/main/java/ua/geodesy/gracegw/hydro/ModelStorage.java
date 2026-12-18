@@ -24,8 +24,8 @@ import ua.geodesy.gracegw.sh.GeographicGrid;
  */
 public final class ModelStorage {
 
-    /** Складник запасів. */
-    public enum Component { SM, SWE, CWS, TWS }
+    /** Складник запасів; SM_TOP — волога товщі 0–1 м (NaN для моделей без такої межі). */
+    public enum Component { SM, SWE, CWS, TWS, SM_TOP }
 
     private final LandModel model;
     private final List<YearMonth> months;
@@ -70,7 +70,7 @@ public final class ModelStorage {
             }
             Map<String, double[]> r = new LinkedHashMap<>();
             masks.forEach((name, m) -> r.put(name,
-                    new double[] {m.mean(c.sm()), m.mean(c.swe()), m.mean(c.cws()), m.mean(c.tws())}));
+                    new double[] {m.mean(c.sm()), m.mean(c.swe()), m.mean(c.cws()), m.mean(c.tws()), m.mean(c.smTop())}));
             rows.put(month, r);
             return this;
         }

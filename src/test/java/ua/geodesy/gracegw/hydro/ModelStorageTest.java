@@ -40,7 +40,7 @@ class ModelStorageTest {
         return f;
     }
 
-    /** Місяці 2003-01 … 2010-12 з SM = 100 + 10·sin(2πt) на заході й 200 на сході, SWE = 1, CWS = 0,1. */
+    /** Місяці 2003-01 … 2010-12 з SM = 100 + 10·sin(2πt) на заході й 200 на сході, SWE = 1, CWS = 0,1, SM 0–1 м = 0,6·SM. */
     private static ModelStorage sample() {
         ModelStorage.Builder b = ModelStorage.builder(LandModel.NOAH, masks());
         for (YearMonth ym = YearMonth.of(2003, 1); !ym.isAfter(YearMonth.of(2010, 12)); ym = ym.plusMonths(1)) {
@@ -50,7 +50,8 @@ class ModelStorageTest {
             double[][] swe = field(1, 1);
             double[][] cws = field(0.1, 0.1);
             double[][] tws = field(sm + 1.1, 201.1);
-            b.add(ym, new LandModel.Components(smF, swe, cws, tws));
+            double[][] top = field(0.6 * sm, 120);   // SM 0–1 м: 60 % профілю
+            b.add(ym, new LandModel.Components(smF, swe, cws, tws, top));
         }
         return b.build();
     }
@@ -65,6 +66,9 @@ class ModelStorageTest {
         assertEquals(1.1 + s.series("west", ModelStorage.Component.SM)[5],
                 s.series("west", ModelStorage.Component.TWS)[5], 1e-9);
         assertEquals(2003 + 0.5 / 12, s.decimalYears()[0], 2e-3, "середина січня");
+        assertEquals(120.0, s.series("east", ModelStorage.Component.SM_TOP)[5], 1e-9);
+        assertEquals(0.6 * s.series("west", ModelStorage.Component.SM)[5],
+                s.series("west", ModelStorage.Component.SM_TOP)[5], 1e-9);
     }
 
     @Test

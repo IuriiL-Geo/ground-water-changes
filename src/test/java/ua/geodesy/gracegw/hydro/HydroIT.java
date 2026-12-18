@@ -108,6 +108,9 @@ class HydroIT {
     static final Path GLDAS = Path.of("data/raw/gldas");
     static final Path ERA5 = Path.of("data/raw/era5land");
     static final Path DDK_DIR = Path.of("data/raw/ddk");
+    /** Складники у файлах model_<модель>.txt (формат етапу 1; SM_TOP — у SoilMoistureIT). */
+    private static final List<ModelStorage.Component> FILE_COMPONENTS = List.of(ModelStorage.Component.SM,
+            ModelStorage.Component.SWE, ModelStorage.Component.CWS, ModelStorage.Component.TWS);
     static final int NMAX = 60;
     /** Область читання моделей: та сама, що й сітка масок. */
     static final NetcdfGridReader.Region REGION = new NetcdfGridReader.Region(43, 58, 16, 42);
@@ -210,7 +213,7 @@ class HydroIT {
                         RawCorrectedSeries.REF.startYear(), RawCorrectedSeries.REF.endYear());
                 w.print("# decimal_year");
                 for (String r : s.regions()) {
-                    for (ModelStorage.Component c : ModelStorage.Component.values()) {
+                    for (ModelStorage.Component c : FILE_COMPONENTS) {
                         w.print(" " + r + "_" + c);
                     }
                 }
@@ -219,7 +222,7 @@ class HydroIT {
                 for (int k = 0; k < t.length; k++) {
                     w.printf(Locale.ROOT, "%.4f", t[k]);
                     for (String r : s.regions()) {
-                        for (ModelStorage.Component c : ModelStorage.Component.values()) {
+                        for (ModelStorage.Component c : FILE_COMPONENTS) {
                             w.printf(Locale.ROOT, " %.3f", s.series(r, c)[k]);
                         }
                     }
