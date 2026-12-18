@@ -16,8 +16,11 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.zip.GZIPInputStream;
 
-/** Спільні засоби читання текстових файлів GRACE: gzip, числа з показником Фортрану, дати GRCOF2. */
-final class TextFiles {
+/**
+ * Спільні засоби читання текстових файлів GRACE: gzip, числа з показником Фортрану, дати GRCOF2.
+ * {@link #readLines} і {@link #parseNumber} відкриті для читачів інших пакетів (числа Лява, GIA у {@code corr}).
+ */
+public final class TextFiles {
 
     /** Перші два байти файлу gzip (RFC 1952, розд. 2.3.1). */
     private static final int GZIP_MAGIC_1 = 0x1f;
@@ -31,7 +34,7 @@ final class TextFiles {
      * розпаковується лише в пам'яті. Кодування — ISO-8859-1: файли ASCII, а будь-які сторонні байти
      * не спричинять помилки декодування.
      */
-    static List<String> readLines(Path path) throws IOException {
+    public static List<String> readLines(Path path) throws IOException {
         try (InputStream raw = new BufferedInputStream(Files.newInputStream(path))) {
             raw.mark(2);
             int b1 = raw.read();
@@ -45,7 +48,7 @@ final class TextFiles {
     }
 
     /** Число з можливим показником Фортрану (1.0D-05). */
-    static double parseNumber(String s) {
+    public static double parseNumber(String s) {
         return Double.parseDouble(s.replace('D', 'E').replace('d', 'e'));
     }
 
