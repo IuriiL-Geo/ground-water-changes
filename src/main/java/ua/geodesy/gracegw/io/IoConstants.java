@@ -3,6 +3,7 @@ package ua.geodesy.gracegw.io;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Константи форматів вхідних файлів і часових шкал. */
 final class IoConstants {
@@ -87,4 +88,17 @@ final class IoConstants {
      */
     static final Set<String> CF_STANDARD_CALENDARS = Set.of(
             "standard", "gregorian", "proleptic_gregorian");
+
+    // ---- Маскони ----
+
+    /** Змінна EWH у масконах JPL і CSR. */
+    static final String MASCON_EWH_VARIABLE = "lwe_thickness";
+
+    /**
+     * Запис густини води в глобальних атрибутах масконів (JPL — postprocess_2, CSR — postprocess_1):
+     * «Water density used to convert to equivalent water height: 1025 kg/m^3».
+     */
+    static final Pattern MASCON_DENSITY_PATTERN = Pattern.compile(
+            "Water density used to convert to equivalent water height:\\s*([0-9]+(?:\\.[0-9]+)?)\\s*kg/m",
+            Pattern.CASE_INSENSITIVE);
 }

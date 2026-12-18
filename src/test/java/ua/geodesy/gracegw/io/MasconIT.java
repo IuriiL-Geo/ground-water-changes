@@ -115,8 +115,11 @@ class MasconIT {
         Optional<Path> csr = latest(RAW.resolve("CSR"), "CSR_GRACE_GRACE-FO_RL0603_Mascons_all-corrections.nc");
         assumeTrue(jpl.isPresent() && csr.isPresent(), "немає масконів у data/raw/mascons");
 
-        GridSeries j = NetcdfGridReader.readEwh(jpl.get(), "lwe_thickness", UKRAINE);
-        GridSeries c = NetcdfGridReader.readEwh(csr.get(), "lwe_thickness", UKRAINE);
+        GridSeries j = MasconReader.readEwh(jpl.get(), UKRAINE);
+        GridSeries c = MasconReader.readEwh(csr.get(), UKRAINE);
+        GridSeries cRaw = NetcdfGridReader.readEwh(csr.get(), "lwe_thickness", UKRAINE);
+        System.out.printf("Густина води у файлах: JPL %.0f, CSR %.0f кг/м³%n",
+                MasconReader.waterDensity(jpl.get()), MasconReader.waterDensity(csr.get()));
         checkSeries("JPL", j, 0.5, j.size());
         checkSeries("CSR", c, 0.25, j.size());
         assertEquals(j.size(), c.size(), "різна кількість місяців JPL і CSR");
@@ -133,6 +136,22 @@ class MasconIT {
             maxDt = Math.max(maxDt, Math.abs(j.decimalYear(k) - c.decimalYear(k)));
         }
         rms = Math.sqrt(rms / mj.length);
+        // Вплив перерахунку CSR до ρw = 1000 кг/м³: нахил регресії CSR на JPL, відношення СКВ і СКВ різниці.
+        double[] mcRaw = areaMean(cRaw);
+        var reg = new org.hipparchus.stat.regression.SimpleRegression(false);
+        var regRaw = new org.hipparchus.stat.regression.SimpleRegression(false);
+        var sd = new org.hipparchus.stat.descriptive.moment.StandardDeviation();
+        double rmsRaw = 0;
+        for (int k = 0; k < mj.length; k++) {
+            reg.addData(mj[k], mc[k]);
+            regRaw.addData(mj[k], mcRaw[k]);
+            rmsRaw += (mj[k] - mcRaw[k]) * (mj[k] - mcRaw[k]);
+        }
+        rmsRaw = Math.sqrt(rmsRaw / mj.length);
+        System.out.printf("CSR до перерахунку (ρ = 1025): нахил на JPL %.4f, СКВ CSR/JPL %.4f, СКВ різниці %.2f мм%n",
+                regRaw.getSlope(), sd.evaluate(mcRaw) / sd.evaluate(mj), rmsRaw);
+        System.out.printf("CSR після (ρw = 1000):        нахил на JPL %.4f, СКВ CSR/JPL %.4f, СКВ різниці %.2f мм%n",
+                reg.getSlope(), sd.evaluate(mc) / sd.evaluate(mj), rms);
         System.out.printf("Середнє за %.0f–%.0f: JPL %.2f мм, CSR %.2f мм; r(JPL, CSR) = %.3f, СКВ різниці %.1f мм, "
                 + "max розбіжність середин місяців %.4f року%n", REF_START, REF_END - 1, refJ, refC, r, rms, maxDt);
         // Обидва центри віднімають середнє за 2004.000–2009.999: регіональне середнє за цей період ≈ 0.
