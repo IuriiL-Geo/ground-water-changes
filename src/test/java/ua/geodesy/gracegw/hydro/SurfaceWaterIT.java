@@ -57,6 +57,71 @@ class SurfaceWaterIT {
     /** Підточок уздовж осі клітинки 0,05° для масок водосховищ (частка клітинки з точністю ~1/16). */
     private static final int RESERVOIR_SUBDIVISIONS = 4;
 
+    /** Регіон «нижній Дніпро»: басейн Дніпра нижче створу Дніпровської ГЕС (Запоріжжя). */
+    static final String LOWER_DNIPRO = "lower_dnipro";
+
+    /** Регіон «коло 250 км» навколо колишнього Каховського водосховища в межах України. */
+    static final String KAKHOVKA_DISC = "kakhovka_250km";
+
+    /** Точка у верхньому б'єфі Дніпровської ГЕС (Дніпровське водосховище), градуси: довгота, широта. */
+    private static final double[] DNIPRO_HPP_UPSTREAM = {35.12, 47.90};
+
+    /** Середина Каховського водосховища (між греблею і Запоріжжям), градуси: довгота, широта. */
+    private static final double[] KAKHOVKA_CENTRE = {34.2, 47.35};
+
+    /**
+     * Радіус кола навколо водосховища, м: порівнянний із просторовою роздільністю GRACE після DDK3
+     * (~250–300 км), тож регіон охоплює основну частину відфільтрованого сигналу водосховища.
+     */
+    private static final double DISC_RADIUS_M = 250e3;
+
+    /** Кількість вершин кола. */
+    private static final int DISC_VERTICES = 180;
+
+    private static List<Polygon> ukraine;
+    private static List<Polygon> lowerDnipro;
+
+    /**
+     * Маски регіонів етапу 1 ({@link HydroIT#masksOn}) і двох регіонів аналізу події 2023 р.: нижній Дніпро
+     * (upstream(гирло) мінус upstream(створ Дніпровської ГЕС), HydroBASINS) і коло 250 км ∩ Україна.
+     */
+    static synchronized Map<String, RegionMask> regions(GeographicGrid g) {
+        try {
+            if (ukraine == null) {
+                ukraine = StudyRegions.ukraine(NATURAL_EARTH);
+                Basins b = Basins.read(HYDROBASINS);
+                java.util.Set<Long> ids = new java.util.HashSet<>(b.upstream(Basin.DNIPRO.outlet()));
+                ids.removeAll(b.upstream(b.polygonAt(DNIPRO_HPP_UPSTREAM[0], DNIPRO_HPP_UPSTREAM[1]).orElseThrow()));
+                lowerDnipro = b.polygons(ids);
+            }
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        double step = g.latNorthBound(0) - g.latSouthBound(0);
+        int sub = Math.max(2, (int) Math.round(step / 0.05));
+        Map<String, RegionMask> out = new LinkedHashMap<>(HydroIT.masksOn(g));
+        out.put(LOWER_DNIPRO, RegionMask.of(g, sub, lowerDnipro));
+        out.put(KAKHOVKA_DISC, RegionMask.of(g, sub, List.of(disc()), ukraine));
+        return out;
+    }
+
+    /** Коло радіуса {@link #DISC_RADIUS_M} на сфері (точки за формулою прямої геодезичної задачі на сфері). */
+    private static Polygon disc() {
+        double lat0 = Math.toRadians(KAKHOVKA_CENTRE[1]);
+        double lon0 = Math.toRadians(KAKHOVKA_CENTRE[0]);
+        double d = DISC_RADIUS_M / HydroConstants.EARTH_MEAN_RADIUS;
+        double[][] ring = new double[2][DISC_VERTICES + 1];
+        for (int i = 0; i <= DISC_VERTICES; i++) {
+            double az = 2 * Math.PI * (i % DISC_VERTICES) / DISC_VERTICES;
+            double lat = Math.asin(Math.sin(lat0) * Math.cos(d) + Math.cos(lat0) * Math.sin(d) * Math.cos(az));
+            double lon = lon0 + Math.atan2(Math.sin(az) * Math.sin(d) * Math.cos(lat0),
+                    Math.cos(d) - Math.sin(lat0) * Math.sin(lat));
+            ring[0][i] = Math.toDegrees(lon);
+            ring[1][i] = Math.toDegrees(lat);
+        }
+        return Polygon.of(List.<double[][]>of(ring));
+    }
+
     /** Атрибут ідентифікатора HydroLAKES. */
     private static final String HYLAK_ID = "Hylak_id";
 
@@ -132,8 +197,8 @@ class SurfaceWaterIT {
         Map<Reservoir, List<double[][]>> rings = rings();
         assertEquals(Reservoir.values().length, rings.size(), "знайдено полігонів HydroLAKES: " + rings.keySet());
         writeRings(OUT.resolve("reservoirs.gmt"), rings);
-        Map<String, RegionMask> fineMasks = HydroIT.masksOn(FINE);
-        Map<String, RegionMask> masks05 = HydroIT.masksOn(GRID);
+        Map<String, RegionMask> fineMasks = regions(FINE);
+        Map<String, RegionMask> masks05 = regions(GRID);
         CorrectedSeries.Series csr = HydroIT.csr();
         double[] ewh = RawCorrectedSeries.ewhWeights(LoveNumbers.Set.LOADDEF2019, csr.radius(), NMAX);
         List<FilterChain> chains = List.of(FilterChain.ddk(DdkFilter.Level.DDK3, DDK_DIR),
@@ -254,17 +319,30 @@ class SurfaceWaterIT {
         for (LandModel m : LandModel.values()) {
             Path dir = HydroIT.modelDir(m);
             if (Files.isDirectory(dir) && !m.files(dir).isEmpty()) {
-                models.put(m, ModelStorage.read(m, dir, REGION, HydroIT::masksOn).anomalies(RawCorrectedSeries.REF));
+                models.put(m, ModelStorage.read(m, dir, REGION, SurfaceWaterIT::regions).anomalies(RawCorrectedSeries.REF));
             }
         }
         try (PrintWriter sum = new PrintWriter(Files.newBufferedWriter(OUT.resolve("gwsa_sws_summary.txt"),
-                StandardCharsets.UTF_8))) {
+                StandardCharsets.UTF_8));
+                PrintWriter ev = new PrintWriter(Files.newBufferedWriter(OUT.resolve("kakhovka2023.txt"),
+                        StandardCharsets.UTF_8));
+                PrintWriter ch = new PrintWriter(Files.newBufferedWriter(OUT.resolve("kakhovka2023_change.txt"),
+                        StandardCharsets.UTF_8))) {
+            ch.println("# Аномалія сезонної зміни (липень–серпень мінус квітень–травень) 2023 р. відносно інших років"
+                    + " GRACE і GRACE-FO, мм; DDK3; aX — середнє членів ансамблю, iaX — міжрічне СКВ зміни (шум оцінки)");
+            ch.println("# регіон k років aT iaT aS aM iaM aG sdG iaG   (aG = aT − aS − aM; sdG — розкид членів)");
+            ev.printf(Locale.ROOT, "# Відхилення від моделі «до події» (зсув, тренд, 1 і 2 цикли/рік; %s…%s), мм; DDK3;"
+                    + " ансамбль %d центри × %d моделі%n", Kakhovka2023.FIT_START, Kakhovka2023.EVENT_MONTH.minusMonths(1),
+                    HydroIT.centres().size(), models.size());
+            ev.println("# dT = відхилення k·TWSA, dS = k·SWS_f, dM = SM+SWE+CWS, dG = GWSA = dT − dS − dM (середні"
+                    + " ансамблю); sdG — розкид членів; rsdG — СКВ залишків моделі GWSA (середнє членів)");
+            ev.println("# регіон k вікно місяців dT dS dM dG sdG rsdG");
             sum.println("# GWSA без SWS (етап 1) і з відніманням SWS: k·(TWSA − SWS_f) − SM − SWE − CWS (_f) та"
                     + " k·TWSA − SWS − SM − SWE − CWS (_d); тренди за весь ряд, мм/рік; SWS_f у 07.2023, мм");
             sum.println("# фільтр регіон k тренд_без тренд_f тренд_d тренд_SWS_f тренд_SWS_d SWS_f_2023-07"
                     + " SWS_d_2023-07 тренд_f_мін тренд_f_макс");
             for (FilterChain c : chains) {
-                Map<String, Double> gain = HydroIT.meanGain(c);
+                Map<String, Double> gain = HydroIT.meanGain(c, SurfaceWaterIT::regions);
                 for (String reg : masks05.keySet()) {
                     double[] swsF = SurfaceWater.regionSeries(dv, resp.get(c.name()).get(reg));
                     double[] swsD = SurfaceWater.regionSeries(dv, resp.get("DIRECT").get(reg));
@@ -306,6 +384,7 @@ class SurfaceWaterIT {
                             c.name(), reg, k, trB, trF, trD, HydroIT.trendAnnual(t, swsF)[0],
                             HydroIT.trendAnnual(t, swsD)[0], swsF[jul23], swsD[jul23], tmin, tmax);
                     if (c.name().equals("DDK3")) {
+                        event(ev, ch, reg, k, axis, t, graceByChain.get(c.name()), models, swsF);
                         writeSeries(OUT.resolve("gwsa_sws_" + reg + ".txt"), reg, t, swsF, swsD, eB, eF, withF);
                         if (reg.equals(StudyRegions.UKRAINE)) {
                             System.out.printf(Locale.ROOT, "Україна DDK3: тренд GWSA без SWS %.2f, з SWS_f %.2f, з SWS_d"
@@ -315,6 +394,116 @@ class SurfaceWaterIT {
                             assertTrue(Math.abs(trF - trB) < 5, "зміна тренду " + (trF - trB));
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /** Вікна усереднення відхилень після події: перший рік і решта ряду. */
+    private static final YearMonth[][] WINDOWS = {{YearMonth.of(2023, 7), YearMonth.of(2024, 6)},
+        {YearMonth.of(2024, 7), YearMonth.of(2026, 12)}};
+
+    /** Аналіз події 2023 р. для регіону: відхилення складників за членами ансамблю, таблиця і ряд. */
+    /**
+     * Аномалії сезонної зміни членів: середнє членів, розкид членів (дільник n − 1), середнє міжрічне СКВ
+     * членів, кількість інших років.
+     */
+    private static double[] changeStats(List<YearMonth> axis, List<double[]> members) {
+        double[] a = new double[members.size()];
+        double sd = 0;
+        int years = 0;
+        for (int i = 0; i < a.length; i++) {
+            Kakhovka2023.ChangeAnomaly c = Kakhovka2023.changeAnomaly(axis, members.get(i));
+            a[i] = c.anomaly();
+            sd += c.otherYearsSd() / a.length;
+            years = c.otherYears();
+        }
+        double mean = java.util.Arrays.stream(a).average().orElseThrow();
+        double spread = a.length > 1 ? Math.sqrt(java.util.Arrays.stream(a).map(x -> (x - mean) * (x - mean)).sum()
+                / (a.length - 1)) : 0.0;
+        return new double[] {mean, spread, sd, years};
+    }
+
+    private static void event(PrintWriter ev, PrintWriter ch, String reg, double k, List<YearMonth> axis, double[] t,
+            Map<String, HydroIT.Grace> grace, Map<LandModel, ModelStorage> models, double[] swsF) throws IOException {
+        double[] kS = new double[swsF.length];
+        for (int i = 0; i < kS.length; i++) {
+            kS[i] = k * swsF[i];
+        }
+        Kakhovka2023.Departure dS = Kakhovka2023.departure(axis, kS);
+        List<double[]> dT = new ArrayList<>();
+        List<double[]> dM = new ArrayList<>();
+        List<double[]> dG = new ArrayList<>();
+        List<double[]> yT = new ArrayList<>();
+        List<double[]> yG = new ArrayList<>();
+        List<double[]> yM = new ArrayList<>();
+        double rsd = 0;
+        for (HydroIT.Grace g : grace.values()) {
+            double[] tw = onAxis(g, reg, axis);
+            double[] ktw = new double[tw.length];
+            for (int i = 0; i < tw.length; i++) {
+                ktw[i] = k * tw[i];
+            }
+            Kakhovka2023.Departure d = Kakhovka2023.departure(axis, ktw);
+            dT.add(d.departure());
+            yT.add(ktw);
+            for (ModelStorage s : models.values()) {
+                double[] sm = s.aligned(reg, ModelStorage.Component.SM, axis);
+                double[] swe = s.aligned(reg, ModelStorage.Component.SWE, axis);
+                double[] cws = s.aligned(reg, ModelStorage.Component.CWS, axis);
+                double[] m = new double[sm.length];
+                for (int i = 0; i < m.length; i++) {
+                    m[i] = sm[i] + swe[i] + cws[i];
+                }
+                dM.add(Kakhovka2023.departure(axis, m).departure());
+                yM.add(m);
+                double[] gw = Gwsa.compute(tw, k, sm, swe, cws, swsF);
+                Kakhovka2023.Departure dg = Kakhovka2023.departure(axis, gw);
+                dG.add(dg.departure());
+                yG.add(gw);
+                rsd += dg.residualSd();
+            }
+        }
+        rsd /= dG.size();
+        Gwsa.Ensemble eT = Gwsa.ensemble(dT);
+        Gwsa.Ensemble eM = Gwsa.ensemble(dM);
+        Gwsa.Ensemble eG = Gwsa.ensemble(dG);
+        for (YearMonth[] w : WINDOWS) {
+            int n = 0;
+            for (YearMonth m : axis) {
+                n += !m.isBefore(w[0]) && !m.isAfter(w[1]) ? 1 : 0;
+            }
+            double[] perMember = dG.stream().mapToDouble(x -> Kakhovka2023.mean(axis, x, w[0], w[1])).toArray();
+            double mean = java.util.Arrays.stream(perMember).average().orElse(Double.NaN);
+            double sd = Math.sqrt(java.util.Arrays.stream(perMember).map(x -> (x - mean) * (x - mean)).sum()
+                    / (perMember.length - 1));
+            ev.printf(Locale.ROOT, "%-22s %5.3f %s…%s %3d %7.1f %7.1f %7.1f %7.1f %6.1f %6.1f%n", reg, k, w[0], w[1], n,
+                    Kakhovka2023.mean(axis, eT.mean(), w[0], w[1]), Kakhovka2023.mean(axis, dS.departure(), w[0], w[1]),
+                    Kakhovka2023.mean(axis, eM.mean(), w[0], w[1]), mean, sd, rsd);
+        }
+        // Аномалія сезонної зміни «квітень–травень → липень–серпень» 2023 р. відносно інших років.
+        double[] aT = changeStats(axis, yT);
+        double[] aM = changeStats(axis, yM);
+        double[] aG = changeStats(axis, yG);
+        Kakhovka2023.ChangeAnomaly aS = Kakhovka2023.changeAnomaly(axis, kS);
+        ch.printf(Locale.ROOT, "%-22s %5.3f %3d %7.1f %6.1f %7.1f %7.1f %6.1f %7.1f %6.1f %6.1f%n", reg, k, (int) aG[3],
+                aT[0], aT[2], aS.anomaly(), aM[0], aM[2], aG[0], aG[1], aG[2]);
+        if (reg.equals(LOWER_DNIPRO) || reg.equals(KAKHOVKA_DISC) || reg.equals(StudyRegions.UKRAINE)
+                || reg.equals("pivdennyi_buh") || reg.equals("siverskyi_donets") || reg.equals("dnister")) {
+            double[] mT = Gwsa.ensemble(yT).mean();
+            double[] mG = Gwsa.ensemble(yG).mean();
+            try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(OUT.resolve("kakhovka2023_" + reg + ".txt"),
+                    StandardCharsets.UTF_8))) {
+                w.printf(Locale.ROOT, "# Подія 2023 р., регіон %s, DDK3, k = %.3f; мм; модель — %s…%s%n", reg, k,
+                        Kakhovka2023.FIT_START, Kakhovka2023.EVENT_MONTH.minusMonths(1));
+                w.println("# decimal_year kTWSA kTWSA_model kSWS_f GWSA GWSA_model dT dS dM dG sdG");
+                for (int i = 0; i < t.length; i++) {
+                    if (axis.get(i).isBefore(Kakhovka2023.FIT_START)) {
+                        continue;
+                    }
+                    w.printf(Locale.ROOT, "%.4f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f%n", t[i], mT[i],
+                            mT[i] - eT.mean()[i], kS[i], mG[i], mG[i] - eG.mean()[i], eT.mean()[i], dS.departure()[i],
+                            eM.mean()[i], eG.mean()[i], eG.spread()[i]);
                 }
             }
         }

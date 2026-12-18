@@ -263,13 +263,20 @@ class HydroIT {
      * читається глобально місяць за місяцем.
      */
     static GainFactors.Result gain(LandModel model, FilterChain chain) throws IOException {
+        return gain(model, chain, HydroIT::masksOn);
+    }
+
+    /** k для регіонів, які задає функція масок (сітка → маски з тими самими ключами на будь-якій сітці). */
+    static GainFactors.Result gain(LandModel model, FilterChain chain,
+            java.util.function.Function<GeographicGrid, Map<String, RegionMask>> regions) throws IOException {
         CorrectedSeries.Series s = csr();
         double[] ewh = RawCorrectedSeries.ewhWeights(LoveNumbers.Set.LOADDEF2019, s.radius(), NMAX);
         GainFactors gf = null;
         for (Path f : model.files(modelDir(model))) {
             for (LandModel.Month m : model.read(f, GLOBE)) {
                 if (gf == null) {
-                    gf = new GainFactors(m.grid(), GRID, masksOn(m.grid()), masksOn(GRID), chain, ewh, s.radius(), NMAX);
+                    gf = new GainFactors(m.grid(), GRID, regions.apply(m.grid()), regions.apply(GRID), chain, ewh,
+                            s.radius(), NMAX);
                 }
                 gf.add(ModelStorage.midMonth(m.month()), m.components().tws());
             }
@@ -361,11 +368,17 @@ class HydroIT {
 
     /** Середні по регіонах k за трьома моделями GLDAS для фільтра. */
     static Map<String, Double> meanGain(FilterChain chain) throws IOException {
+        return meanGain(chain, HydroIT::masksOn);
+    }
+
+    /** Середні по регіонах k за трьома моделями GLDAS для фільтра і заданих масок. */
+    static Map<String, Double> meanGain(FilterChain chain,
+            java.util.function.Function<GeographicGrid, Map<String, RegionMask>> regions) throws IOException {
         Map<String, Double> sum = new LinkedHashMap<>();
         int n = 0;
         for (LandModel m : LandModel.values()) {
             if (m.isGlobal()) {
-                gain(m, chain).regionGain().forEach((r, k) -> sum.merge(r, k, Double::sum));
+                gain(m, chain, regions).regionGain().forEach((r, k) -> sum.merge(r, k, Double::sum));
                 n++;
             }
         }
