@@ -41,6 +41,26 @@ public final class LoadPrediction {
     }
 
     /**
+     * Ваги синтезу зміщення відносно системи {@code frame} (Blewitt, 2003, JGR 108, розд. 4 [перевірити]):
+     * степінь 1 — uₙ = a·h′1(frame)/(1 + k′1(CF)), бо коефіцієнти степеня 1 (TN-13, GAC) переводяться в
+     * навантаження з k′1 системи CF (TN-13: k1 = 0,0262, Martens et al., 2019); для CM h′1 = h′1(CE) − 1,
+     * k′1(CM) = −1 у знаменник не входить. Степені n ≥ 2 від системи не залежать.
+     *
+     * @param love числа Лява в системі CF
+     */
+    public static double[] weights(LoveNumbers love, double a, double[] beta, int nmax, LoveNumbers.Frame frame) {
+        if (love.frame() != LoveNumbers.Frame.CF) {
+            throw new IllegalArgumentException("Числа Лява мають бути в системі CF, а не " + love.frame());
+        }
+        double[] w = weights(love, a, beta, nmax);
+        if (nmax >= 1) {
+            double h1 = love.inFrame(frame).h(1);
+            w[1] = a * h1 / (1.0 + love.k(1)) * GnssConstants.MM_PER_M * (beta == null ? 1.0 : beta[1]);
+        }
+        return w;
+    }
+
+    /**
      * Зміщення в точках, мм.
      *
      * @param x аномалії коефіцієнтів (степінь синтезу — менший з x.maxDegree() і weights.length − 1)

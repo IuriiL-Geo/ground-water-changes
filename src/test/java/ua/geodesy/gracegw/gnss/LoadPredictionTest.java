@@ -45,6 +45,20 @@ class LoadPredictionTest {
     }
 
     @Test
+    void cmFrameChangesOnlyDegreeOneDisplacement() {
+        // Зміщення відносно CM: h′1 = h′1(CE) − 1, k′1 — системи CF (у ній задано степінь 1 TN-13); n ≥ 2 — без змін.
+        LoveNumbers cf = love();
+        LoveNumbers ce = cf.inFrame(LoveNumbers.Frame.CE);
+        double[] wcf = LoadPrediction.weights(cf, A, null, 4);
+        double[] wcm = LoadPrediction.weights(cf, A, null, 4, LoveNumbers.Frame.CM);
+        assertEquals(A * (ce.h(1) - 1.0) / (1.0 + cf.k(1)) * 1000, wcm[1], 1e-9);
+        assertEquals(wcf[2], wcm[2]);
+        assertEquals(wcf[4], wcm[4]);
+        assertEquals(0.0, wcm[0]);
+        assertEquals(wcf[1], LoadPrediction.weights(cf, A, null, 4, LoveNumbers.Frame.CF)[1], 1e-12);
+    }
+
+    @Test
     void filterWeightsMultiplyDegrees() {
         LoveNumbers love = love();
         double[] beta = new double[NMAX + 1];
