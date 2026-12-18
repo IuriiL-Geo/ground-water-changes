@@ -42,7 +42,7 @@ import ua.geodesy.gracegw.sh.GeographicGrid;
  * Запаси водосховищ (SWS) на справжніх даних: ряди ΔV з рівнів DAHITI, відгуки регіонів на 1 км³
  * (прямий і шляхом GRACE), ряди SWS регіонів і ансамбль GWSA з відніманням SWS. Запуск:
  * {@code ./mvnw test -Dtest=SurfaceWaterIT}; без даних тест пропускається. Результати — у
- * {@code data/processed/hydro/}: {@code reservoirs.txt}, {@code sws_<фільтр>.txt}, {@code sws_response.txt},
+ * {@code data/processed/hydro/}: {@code reservoirs.txt}, {@code reservoirs.gmt}, {@code sws_<фільтр>.txt}, {@code sws_response.txt},
  * {@code gwsa_sws_summary.txt}, {@code gwsa_sws_<регіон>.txt}, {@code sws_DDK3_2023-07.nc}.
  */
 class SurfaceWaterIT {
@@ -60,19 +60,34 @@ class SurfaceWaterIT {
     /** Атрибут ідентифікатора HydroLAKES. */
     private static final String HYLAK_ID = "Hylak_id";
 
-    /** Полігони дзеркал водосховищ HydroLAKES. */
-    static Map<Reservoir, List<Polygon>> polygons() throws IOException {
-        Map<Reservoir, List<Polygon>> out = new EnumMap<>(Reservoir.class);
+    /** Кільця полігонів дзеркал водосховищ HydroLAKES ({@code [0]} — довготи, {@code [1]} — широти). */
+    static Map<Reservoir, List<double[][]>> rings() throws IOException {
+        Map<Reservoir, List<double[][]>> out = new EnumMap<>(Reservoir.class);
         for (ShapefileReader.ShapeRecord r : ShapefileReader.read(HYDROLAKES, REGION.lonWest(), REGION.latSouth(),
                 REGION.lonEast(), REGION.latNorth())) {
             long id = ((Number) r.attributes().get(HYLAK_ID)).longValue();
             for (Reservoir res : Reservoir.values()) {
                 if (res.hylakId() == id) {
-                    out.put(res, List.of(Polygon.of(r.parts())));
+                    out.put(res, r.parts());
                 }
             }
         }
         return out;
+    }
+
+    /** Кільця у форматі GMT з кількома сегментами (заголовок сегмента — код водосховища). */
+    private static void writeRings(Path file, Map<Reservoir, List<double[][]>> rings) throws IOException {
+        try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(file, StandardCharsets.UTF_8))) {
+            w.println("# Полігони дзеркал водосховищ HydroLAKES v1.0 (Messager et al., 2016), довгота широта");
+            rings.forEach((r, parts) -> {
+                for (double[][] p : parts) {
+                    w.println("> " + r);
+                    for (int i = 0; i < p[0].length; i++) {
+                        w.printf(Locale.ROOT, "%.5f %.5f%n", p[0][i], p[1][i]);
+                    }
+                }
+            });
+        }
     }
 
     /** Ряди ΔV водосховищ (км³) на осі місяців, аномалії відносно опорного періоду; без рядів — нулі. */
@@ -114,8 +129,9 @@ class SurfaceWaterIT {
         Files.createDirectories(OUT);
 
         // ---- Відгуки регіонів на 1 км³ кожного водосховища ----
-        Map<Reservoir, List<Polygon>> poly = polygons();
-        assertEquals(Reservoir.values().length, poly.size(), "знайдено полігонів HydroLAKES: " + poly.keySet());
+        Map<Reservoir, List<double[][]>> rings = rings();
+        assertEquals(Reservoir.values().length, rings.size(), "знайдено полігонів HydroLAKES: " + rings.keySet());
+        writeRings(OUT.resolve("reservoirs.gmt"), rings);
         Map<String, RegionMask> fineMasks = HydroIT.masksOn(FINE);
         Map<String, RegionMask> masks05 = HydroIT.masksOn(GRID);
         CorrectedSeries.Series csr = HydroIT.csr();
@@ -132,7 +148,7 @@ class SurfaceWaterIT {
         }
         Map<String, Map<Reservoir, double[][]>> filteredLayers = new LinkedHashMap<>();
         for (Reservoir r : Reservoir.values()) {
-            RegionMask m = RegionMask.of(FINE, RESERVOIR_SUBDIVISIONS, poly.get(r));
+            RegionMask m = RegionMask.of(FINE, RESERVOIR_SUBDIVISIONS, List.of(Polygon.of(rings.get(r))));
             double[][] layer = SurfaceWater.unitLayer(m);
             layers.put(r, layer);
             System.out.printf(Locale.ROOT, "%-14s площа полігона %6.0f км² (НПР %5.0f км²)%n", r.ukrainianName(),
