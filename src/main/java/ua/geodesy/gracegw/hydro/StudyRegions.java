@@ -11,7 +11,8 @@ import ua.geodesy.gracegw.io.ShapefileReader;
 import ua.geodesy.gracegw.sh.GeographicGrid;
 
 /**
- * Регіони дослідження на сітці: Україна (Natural Earth 1:10m, варіант «з погляду України»),
+ * Регіони дослідження на сітці: Україна в межах, визнаних міжнародним правом (Natural Earth 1:10m,
+ * ne_10m_admin_0_countries_ukr),
  * басейни {@link Basin} повністю і їхні українські частини (басейн ∩ Україна).
  */
 public final class StudyRegions {

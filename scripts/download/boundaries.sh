@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Межі для масок модуля hydro.
-#   Natural Earth 1:10m, admin-0, варіант «з погляду України» (point of view UKR): державний кордон України
-#       у міжнародно визнаних межах. Суспільне надбання (public domain), https://www.naturalearthdata.com.
+#   Natural Earth 1:10m, admin-0, файл ne_10m_admin_0_countries_ukr: державний кордон України в межах,
+#       визнаних міжнародним правом (з АР Крим і м. Севастополем). Суспільне надбання (public domain), https://www.naturalearthdata.com.
 #   HydroBASINS v1c, Європа, рівень 08 (Lehner & Grill, 2013): полігони суббасейнів з атрибутами
 #       HYBAS_ID і NEXT_DOWN (граф стоку). Ліцензія HydroSHEDS: безкоштовно з посиланням на джерело,
 #       https://www.hydrosheds.org/products/hydrobasins.
