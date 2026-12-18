@@ -120,6 +120,12 @@ final class IoConstants {
     static final int SHP_NULL = 0;
     static final Set<Integer> SHP_POLYGON_TYPES = Set.of(5, 15, 25);
 
+    /** Заголовок запису .shp (номер і довжина вмісту, великий порядок байтів), байти. */
+    static final int SHP_RECORD_HEADER_BYTES = 8;
+
+    /** Запис індексу .shx: зміщення запису і довжина вмісту в 16-бітних словах (ESRI, 1998, с. 23), байти. */
+    static final int SHX_ENTRY_BYTES = 8;
+
     /** Довжина рамки фігури (4 значення double), байти — пропускається. */
     static final int SHP_BOX_BYTES = 32;
 

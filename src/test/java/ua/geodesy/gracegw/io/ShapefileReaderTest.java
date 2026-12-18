@@ -73,11 +73,19 @@ class ShapefileReaderTest {
         b.order(ByteOrder.LITTLE_ENDIAN).putInt(1000).putInt(5);
         b.position(100);
         int number = 1;
+        // Індекс .shx: той самий заголовок і для кожного запису — зміщення та довжина вмісту в 16-бітних словах.
+        ByteBuffer x = ByteBuffer.allocate(100 + 8 * contents.size());
+        x.put(b.array(), 0, 100);
+        x.order(ByteOrder.BIG_ENDIAN).putInt(24, x.capacity() / 2);
+        x.position(100);
         for (byte[] c : contents) {
+            x.order(ByteOrder.BIG_ENDIAN).putInt(b.position() / 2).putInt(c.length / 2);
             b.order(ByteOrder.BIG_ENDIAN).putInt(number++).putInt(c.length / 2);
             b.put(c);
         }
         Files.write(shp, b.array());
+        String name = shp.getFileName().toString();
+        Files.write(shp.resolveSibling(name.substring(0, name.lastIndexOf('.')) + ".shx"), x.array());
     }
 
     /** Поле dBASE: ім'я, тип (C або N), довжина, кількість знаків після коми. */
@@ -189,5 +197,35 @@ class ShapefileReaderTest {
         // Рамка, що охоплює все, дає обидва полігони; рамка поза ними — нічого.
         assertEquals(2, ShapefileReader.read(shp, -100, -100, 100, 100).size());
         assertTrue(ShapefileReader.read(shp, 50, 50, 60, 60).isEmpty());
+    }
+
+    @Test
+    void findsPolygonsContainingPointsThroughIndex() throws IOException {
+        Path shp = sample();
+        // (2, 2) — у квадраті; (5, 5) — в отворі квадрата; (25, 2) — у трикутнику; (50, 50) — ніде.
+        List<List<ShapefileReader.ShapeRecord>> hit = ShapefileReader.readContaining(shp,
+                new double[][] {{2, 2}, {5, 5}, {25, 2}, {50, 50}, {29, 0.5}});
+        assertEquals(5, hit.size());
+        assertEquals(1, hit.get(0).size());
+        assertEquals(1, hit.get(0).get(0).number());
+        assertEquals("Квадрат", hit.get(0).get(0).attributes().get("NAME"));
+        assertTrue(hit.get(1).isEmpty(), "точка в отворі не належить полігону");
+        assertEquals(2080000001L, hit.get(2).get(0).attributes().get("HYBAS_ID"));
+        assertTrue(hit.get(3).isEmpty());
+        assertEquals(2, hit.get(4).get(0).number(), "точка біля краю трикутника, усередині");
+        // Частини збігаються з повним читанням.
+        assertArrayEquals(ShapefileReader.read(shp).get(1).parts().get(0)[0], hit.get(2).get(0).parts().get(0)[0]);
+    }
+
+    @Test
+    void pointSearchRequiresConsistentIndex() throws IOException {
+        Path shp = sample();
+        Files.delete(dir.resolve("s.shx"));
+        assertThrows(IOException.class, () -> ShapefileReader.readContaining(shp, new double[][] {{2, 2}}));
+        // Індекс від іншого файлу (один запис замість трьох) — помилка, а не мовчазно неповний пошук.
+        Path other = dir.resolve("o.shp");
+        writeShp(other, List.of(List.of(new Part(new double[] {0, 0, 1, 0, 1, 1, 0, 0}))), 9994);
+        Files.copy(dir.resolve("o.shx"), dir.resolve("s.shx"));
+        assertThrows(IOException.class, () -> ShapefileReader.readContaining(shp, new double[][] {{2, 2}}));
     }
 }
