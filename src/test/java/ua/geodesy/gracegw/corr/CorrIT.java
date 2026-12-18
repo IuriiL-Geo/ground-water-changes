@@ -5,35 +5,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.YearMonth;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Stream;
 import org.hipparchus.stat.correlation.PearsonsCorrelation;
 import org.hipparchus.stat.regression.SimpleRegression;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import ua.geodesy.gracegw.corr.LoveNumbers.Frame;
 import ua.geodesy.gracegw.corr.MasconGain.GainPolicy;
-import ua.geodesy.gracegw.corr.MonthlySelection.OverlapPolicy;
 import ua.geodesy.gracegw.io.GridSeries;
-import ua.geodesy.gracegw.io.GsmCatalog;
-import ua.geodesy.gracegw.io.GsmFile;
-import ua.geodesy.gracegw.io.GsmFileName;
-import ua.geodesy.gracegw.io.GsmReader;
-import ua.geodesy.gracegw.io.LowDegreeRecord;
 import ua.geodesy.gracegw.io.MasconReader;
 import ua.geodesy.gracegw.io.NetcdfGridReader;
 import ua.geodesy.gracegw.io.NetcdfGridReader.Region;
-import ua.geodesy.gracegw.io.Tn13Reader;
-import ua.geodesy.gracegw.io.Tn14Reader;
 import ua.geodesy.gracegw.sh.GeographicGrid;
 import ua.geodesy.gracegw.sh.ShCoefficients;
 import ua.geodesy.gracegw.sh.ShSynthesis;
@@ -46,45 +34,23 @@ import ua.geodesy.gracegw.sh.ShSynthesis;
  */
 class CorrIT {
 
-    private static final Path RAW = Path.of("data/raw");
-    private static final ReferencePeriod REF = new ReferencePeriod(2004.0, 2009.999);
+    private static final Path RAW = RawCorrectedSeries.RAW;
+    private static final ReferencePeriod REF = RawCorrectedSeries.REF;
     private static final Region UKRAINE = new Region(44, 53, 22, 41);
     private static final GeographicGrid GRID = GeographicGrid.regular(44, 53, 22, 41, 0.5);
-    private static final String[][] CENTRES = {{"CSR", "UTCSR"}, {"JPL", "JPLEM"}, {"GFZ", "GFZOP"}};
+    private static final String[][] CENTRES = RawCorrectedSeries.CENTRES;
 
     private static final Map<String, CorrectedSeries.Series> SERIES = new HashMap<>();
     private static GiaModel gia;
 
     private static Optional<Path> latest(Path dir, String glob) throws IOException {
-        if (!Files.isDirectory(dir)) {
-            return Optional.empty();
-        }
-        var m = dir.getFileSystem().getPathMatcher("glob:" + glob);
-        try (Stream<Path> s = Files.walk(dir)) {
-            return s.filter(p -> m.matches(p.getFileName())).max(Comparator.naturalOrder());
-        }
+        return RawCorrectedSeries.latest(dir, glob);
     }
 
     @BeforeAll
     static void build() throws IOException {
-        Optional<Path> tn14 = latest(RAW.resolve("grace/TN"), "TN-14_*.txt");
-        Optional<Path> giaFile = latest(RAW.resolve("gia"), "*ICE-6G_D*");
-        assumeTrue(tn14.isPresent() && giaFile.isPresent(), "немає TN-14 або моделі GIA");
-        List<LowDegreeRecord> r14 = Tn14Reader.read(tn14.get());
-        gia = GiaModel.read(giaFile.get());
-        for (String[] c : CENTRES) {
-            Path tn13 = latest(RAW.resolve("grace/TN"), "TN-13_GEOC_" + c[0] + "_RL06.3.txt").orElseThrow();
-            List<GsmFile> files = new ArrayList<>();
-            for (String rel : List.of("RL06", "RL06.3")) {
-                Path dir = RAW.resolve("grace/L2").resolve(c[0]).resolve(rel);
-                assumeTrue(Files.isDirectory(dir), "немає " + dir);
-                for (GsmFileName n : GsmCatalog.list(dir, c[1], "BA01")) {
-                    files.add(GsmReader.read(n.path()));
-                }
-            }
-            var ldr = new LowDegreeReplacement(r14, Tn13Reader.read(tn13), C30Policy.loomis2020());
-            SERIES.put(c[0], CorrectedSeries.build(files, ldr, gia, REF, OverlapPolicy.LARGEST_OVERLAP));
-        }
+        gia = RawCorrectedSeries.gia();
+        SERIES.putAll(RawCorrectedSeries.build(gia));
     }
 
     /** Середня EWH регіону з вагами площ, мм. */
@@ -118,8 +84,7 @@ class CorrIT {
     }
 
     private static double[] ewhWeights(LoveNumbers.Set set, CorrectedSeries.Series s) throws IOException {
-        LoveNumbers ln = LoveNumbers.read(set, LoveNumbersIT.file(set), 60).inFrame(Frame.CF);
-        return LoadFactors.ewhMillimetres(ln, s.radius());
+        return RawCorrectedSeries.ewhWeights(set, s.radius(), 60);
     }
 
     @Test
