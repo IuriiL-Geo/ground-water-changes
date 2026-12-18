@@ -18,4 +18,27 @@ public final class FilterConstants {
 
     /** Додатковий запас степенів до N₀ (для малих b, коли N₀ близьке до N). */
     public static final int GAUSS_TAIL_EXTRA = 10;
+
+    /**
+     * Півширина вікна декореляції для m = 0: h = round(15·e^(−m/10)), тобто ширина 2h+1 ≈ 30·e^(−m/10) + 1
+     * (Swenson &amp; Wahr, 2006, ширина вікна w = A·e^(−m/K) + 1, A = 30 [перевірити]; gravity-toolkit
+     * destripe_harmonics, коміт 4eb733df).
+     */
+    public static final double DESTRIPE_HALF_WIDTH_SCALE = 15.0;
+
+    /** Масштаб K спадання ширини вікна з порядком m (Swenson &amp; Wahr, 2006, K = 10 [перевірити]). */
+    public static final double DESTRIPE_DECAY_ORDER = 10.0;
+
+    /** Найменша півширина вікна: 2, тобто щонайменше 5 точок (Swenson &amp; Wahr, 2006 [перевірити]). */
+    public static final int DESTRIPE_MIN_HALF_WIDTH = 2;
+
+    /** Степінь ковзного полінома за n: квадратичний (Swenson &amp; Wahr, 2006 [перевірити]). */
+    public static final int DESTRIPE_POLYNOMIAL_DEGREE = 2;
+
+    /**
+     * Перший порядок, до якого застосовують декореляцію: m ≥ 5 (gravity-toolkit). Нижчі порядки містять
+     * переважно сигнал великого масштабу, а смуги проявляються з середніх порядків
+     * (Swenson &amp; Wahr, 2006 [перевірити значення m₀]).
+     */
+    public static final int DESTRIPE_START_ORDER = 5;
 }
