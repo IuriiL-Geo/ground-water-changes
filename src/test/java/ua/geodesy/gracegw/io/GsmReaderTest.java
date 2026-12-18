@@ -67,6 +67,23 @@ class GsmReaderTest {
     }
 
     @Test
+    void readsGacFileWithDegreesZeroAndOne() throws IOException {
+        // Фрагмент справжнього файлу GAC (AOD1B RL06, GFZ, жовтень 2026), обрізаний до степеня 4.
+        GsmFile f = GsmReader.read(resource("GAC-2_2026274-2026304_GRFO_GFZOP_BC01_0603.txt"));
+        assertEquals("GFZOP", f.centre());
+        assertEquals("BC01", f.product());
+        assertEquals(4, f.maxDegree());
+        assertEquals(6378136.46, f.radius());
+        assertEquals(TideSystem.UNKNOWN, f.tideSystem());
+        assertEquals(0.145148782013e-9, f.coefficients().c(0, 0));
+        assertEquals(0.267311056532e-9, f.coefficients().c(1, 0));
+        assertEquals(0.760648299518e-10, f.coefficients().s(1, 1));
+        assertEquals(0.106667112180e-9, f.coefficients().s(2, 1));
+        assertEquals(LocalDateTime.of(2026, 10, 1, 0, 0), f.start());
+        assertEquals(LocalDateTime.of(2026, 11, 1, 0, 0), f.end());
+    }
+
+    @Test
     void jplMissingLowDegreesAreZero() throws IOException {
         GsmFile f = GsmReader.read(resource(JPL));
         assertEquals("JPLEM", f.centre());

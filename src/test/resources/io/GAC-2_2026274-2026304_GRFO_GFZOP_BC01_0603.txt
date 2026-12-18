@@ -1,0 +1,141 @@
+header:
+  dimensions:
+    degree                : 4
+    order                 : 4
+
+  non-standard_attributes:
+    product_id            : GAC-2
+    format_id             :
+      short_name          : SHM
+      long_name           : Earth Gravity Spherical Harmonic Model Format
+    filename_mnemonic     :
+      id                  : BC01
+      meaning             :
+        - the first, third and fourth character of the id are not applicable for GAC-2 products; these characters are chosen to match the corresponding GSM-2 product
+        - the second character 'C' denotes 180 x 180 spherical harmonic expansion
+      dictionary          : https://isdc-data.gfz.de/grace-fo/DOCUMENTS/Level-2/GRACE-FO_L2_Gravity_Field_Product_User_Handbook_v1.1.pdf
+    normalization         : fully normalized
+    earth_gravity_param   :
+      long_name           : gravitational constant times mass of Earth
+      units               : m3/s2
+      value               : 3.9860044150E+14
+    mean_equator_radius   :
+      long_name           : mean equator radius
+      units               : meters
+      value               : 6.3781364600E+06
+    comments              : Degree 0 and Degree 1 terms are excluded from GFZ Level-2 Processing
+
+  global_attributes:
+    title                 : GRACE-FO Geopotential GAC Coefficients GFZ RL06.3
+    summary               : Spherical harmonic coefficients that represent the sum of the ATM (or GAA) and OCN (or GAB) coefficients during the specified timespan. These coefficients represent anomalous contributions of the non-tidal dynamic ocean to ocean bottom pressure, the non-tidal atmospheric surface pressure over the continents, the static contribution of atmospheric pressure to ocean bottom pressure, and the upper-air density anomalies above both the continents and the oceans. The anomalous signals are relative to the mean field from 2003-2014.
+    project               : NASA Gravity Recovery And Climate Experiment Follow-On (GRACE-FO)
+    program               : NASA Earth Systematic Missions Program
+    keywords              : GRACE-FO, GRACE, Level-2, SHM, Spherical Harmonic Model, Gravitational Field, GSM, Geopotential, Gravity Field, Mass, Mass Transport, Total Water Storage, Time Variable Gravity, Mass Balance, Gravity Anomaly, Satellite Geodesy, Ocean, Ocean Bottom Pressure, AOD, Atmosphere, Non-tidal Atmosphere, Dealiasing Product
+    keywords_vocabulary   : NASA Global Change Master Directory (GCMD) Science Keywords
+    institution           : GFZ Helmholtz Centre for Geosciences
+    conventions           : CF-1.6, ACDD-1.3, ISO 8601
+    id                    : 10.5880/GFZ.GRACEFO_06_GAC
+    naming_authority      : doi.org/
+    history               : Original solution produced on 2026-12-07T13:19:53
+    source                : All data from AOD1B RL06
+    processing_level      : 2
+    acknowledgement       : GRACE-FO is a joint mission of the US National Aeronautics and Space Administration and the GFZ Helmholtz Centre for Geosciences. Use "Dobslaw et al. (2019). GRACE-FO Geopotential GAC Coefficients GFZ RL06. V. 6.3. GFZ Data Services. http://doi.org/10.5880/GFZ.GRACEFO_06_GAC" when citing this data.
+    license               : https://creativecommons.org/licenses/by/4.0/
+    product_version       : 6.3
+    references            : https://isdc-data.gfz.de/grace-fo/DOCUMENTS/Level-1/GRACE_AOD1B_Product_Description_Document_for_RL06.pdf
+    creator_name          : GRACE-FO Science Data System GFZ
+    creator_email         : grace@gfz.de
+    creator_url           : https://www.gfz.de/en/grace-fo/
+    creator_type          : group
+    creator_institution   : GFZ Helmholtz Centre for Geosciences
+    publisher_name        : GFZ Data Services
+    publisher_email       : grace@gfz.de
+    publisher_url         : https://dataservices.gfz.de/
+    publisher_type        : group
+    publisher_institution : GFZ Helmholtz Centre for Geosciences
+    time_coverage_start   : 2026-10-01T00:00:00.00
+    time_coverage_end     : 2026-10-31T23:59:59.00
+    unused_days           : []
+    date_created          : 2026-12-07T13:19:53
+    date_issued           : 2026-12-07T13:19:53
+
+  variables:
+    record_key:
+      key_name              : GRCOF2
+      long_name             : Earth Gravity Spherical Harmonic Model Format Type
+      coverage_content_type : referenceInformation
+      data_type             : string
+      comment               : 1st column
+    degree_index:
+      long_name             : spherical harmonic degree l
+      coverage_content_type : referenceInformation
+      data_type             : int32
+      comment               : 2nd column
+    order_index:
+      long_name             : spherical harmonic order m
+      coverage_content_type : referenceInformation
+      data_type             : int32
+      comment               : 3rd column
+    clm:
+      long_name             : Clm coefficient; cosine coefficient for degree l and order m
+      coverage_content_type : modelResult
+      data_type             : double precision
+      comment               : 4th column
+    slm:
+      long_name             : Slm coefficient; sine coefficient for degree l and order m
+      coverage_content_type : modelResult
+      data_type             : double precision
+      comment               : 5th column
+    clm_std_dev:
+      long_name             : standard deviation of Clm
+      coverage_content_type : qualityInformation
+      data_type             : double precision
+      comment               : 6th column
+    slm_std_dev:
+      long_name             : standard deviation of Slm
+      coverage_content_type : qualityInformation
+      data_type             : double precision
+      comment               : 7th column
+    epoch_begin_time:
+      long_name             : epoch begin of Clm, Slm coefficients
+      time_format           : yyyymmdd.hhmm
+      coverage_content_type : referenceInformation
+      data_type             : string
+      comment               : 8th column
+    epoch_stop_time:
+      long_name             : epoch stop of Clm, Slm coefficients
+      time_format           : yyyymmdd.hhmm
+      coverage_content_type : referenceInformation
+      data_type             : string
+      comment               : 9th column
+    solution_flags:
+      long_name             : Coefficient adjustment and a priori flags
+      coverage_content_type : auxiliaryInformation
+      data_type             : byte
+      flag_meanings         :
+        - char 1 = Clm adjusted, y for yes and n for no
+        - char 2 = Slm adjusted, y for yes and n for no
+        - char 3 = stochastic a priori info for Clm, y for yes and n for no
+        - char 4 = stochastic a priori info for Slm, y for yes and n for no
+      comment               : 10th column
+    solution_comment:
+      long_name             : Comment when present
+      coverage_content_type : referenceInformation
+      data_type             : string
+      comment               : 11th column
+# End of YAML header
+GRCOF2    0    0 0.145148782013E-09 0.000000000000E+00 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn
+GRCOF2    1    0 0.267311056532E-09 0.000000000000E+00 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn
+GRCOF2    2    0 0.137620267673E-10 0.000000000000E+00 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn
+GRCOF2    3    0 -.776454812941E-11 0.000000000000E+00 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn
+GRCOF2    4    0 -.454056820909E-10 0.000000000000E+00 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn
+GRCOF2    1    1 0.235771312331E-10 0.760648299518E-10 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn
+GRCOF2    2    1 0.499001092294E-10 0.106667112180E-09 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn
+GRCOF2    3    1 -.393537814780E-11 -.427279214567E-11 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn
+GRCOF2    4    1 0.301323909176E-11 0.321304868454E-10 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn
+GRCOF2    2    2 -.323576520711E-10 0.453549633043E-10 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn
+GRCOF2    3    2 -.340483747327E-10 0.207707191436E-10 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn
+GRCOF2    4    2 -.495415261423E-10 0.295623003853E-10 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn
+GRCOF2    3    3 -.116227384200E-10 0.321560740220E-10 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn
+GRCOF2    4    3 0.214440252576E-10 -.209695425185E-11 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn
+GRCOF2    4    4 0.791413479632E-11 0.144694749497E-10 0.0000E+00 0.0000E+00 20261001.0000 20261101.0000 nnnn

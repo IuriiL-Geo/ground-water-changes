@@ -37,12 +37,15 @@ public final class GsmReader {
     private GsmReader() {
     }
 
-    /** Читає файл GSM (текст або gzip). */
+    /**
+     * Читає файл GSM або GAC (текст або gzip; формат рядків GRCOF2 однаковий, у GAC немає прапорця
+     * приливної системи — {@link TideSystem#UNKNOWN}).
+     */
     public static GsmFile read(Path path) throws IOException {
         String file = path.getFileName().toString();
         GsmFileName name;
         try {
-            name = GsmFileName.parse(path);
+            name = GsmFileName.parseAny(path);
         } catch (IllegalArgumentException e) {
             throw new GsmFormatException(file, 0, e.getMessage());
         }

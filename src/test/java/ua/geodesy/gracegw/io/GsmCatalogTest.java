@@ -34,6 +34,35 @@ class GsmCatalogTest {
     }
 
     @Test
+    void parsesGacFileNameOnlyWhenAsked() {
+        Path gac = Path.of("GAC-2_2026274-2026304_GRFO_GFZOP_BC01_0603.gz");
+        GsmFileName n = GsmFileName.parse(gac, GsmFileName.Kind.GAC);
+        assertEquals(GsmFileName.Kind.GAC, n.kind());
+        assertEquals("GFZOP", n.centre());
+        assertEquals("BC01", n.product());
+        assertEquals(LocalDate.of(2026, 10, 1), n.start());
+        assertEquals(GsmFileName.Kind.GSM,
+                GsmFileName.parse(Path.of("GSM-2_2026274-2026304_GRFO_UTCSR_BA01_0603.gz")).kind());
+        assertEquals(GsmFileName.Kind.GAC, GsmFileName.parseAny(gac).kind());
+        assertThrows(IllegalArgumentException.class,
+                () -> GsmFileName.parse(Path.of("GSM-2_2026274-2026304_GRFO_UTCSR_BA01_0603.gz"), GsmFileName.Kind.GAC));
+    }
+
+    @Test
+    void listsGacFilesSeparately() throws IOException {
+        for (String name : List.of(
+                "GAC-2_2026274-2026304_GRFO_GFZOP_BC01_0603.gz",
+                "GAC-2_2026244-2026273_GRFO_GFZOP_BC01_0603.gz",
+                "GSM-2_2026244-2026273_GRFO_GFZOP_BB01_0603.gz")) {
+            Files.createFile(dir.resolve(name));
+        }
+        List<GsmFileName> gac = GsmCatalog.list(dir, GsmFileName.Kind.GAC, null, null);
+        assertEquals(2, gac.size());
+        assertEquals(LocalDate.of(2026, 9, 1), gac.get(0).start());
+        assertEquals(1, GsmCatalog.list(dir, null, null).size(), "без типу — лише GSM");
+    }
+
+    @Test
     void listsFiltersAndSorts() throws IOException {
         for (String name : List.of(
                 "GSM-2_2026274-2026304_GRFO_UTCSR_BA01_0603.gz",
