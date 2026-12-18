@@ -1,0 +1,166 @@
+package ua.geodesy.gracegw.io;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Читання полігонів ESRI Shapefile (.shp) і атрибутів dBASE (.dbf) на синтетичних файлах. */
+class ShapefileReaderTest {
+
+    @TempDir
+    Path dir;
+
+    /** Частина полігона: пари (x, y). */
+    private record Part(double[] xy) {
+    }
+
+    /** Синтетичний .shp з полігонами (тип 5); порожній список частин — нульовий запис (тип 0). */
+    static void writeShp(Path shp, List<List<Part>> shapes, int fileCode) throws IOException {
+        List<byte[]> contents = new ArrayList<>();
+        for (List<Part> parts : shapes) {
+            if (parts.isEmpty()) {
+                ByteBuffer b = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN);
+                b.putInt(0);
+                contents.add(b.array());
+                continue;
+            }
+            int npts = parts.stream().mapToInt(p -> p.xy().length / 2).sum();
+            ByteBuffer b = ByteBuffer.allocate(44 + 4 * parts.size() + 16 * npts).order(ByteOrder.LITTLE_ENDIAN);
+            b.putInt(5);
+            b.putDouble(0).putDouble(0).putDouble(0).putDouble(0);   // рамку читач не використовує
+            b.putInt(parts.size()).putInt(npts);
+            int start = 0;
+            for (Part p : parts) {
+                b.putInt(start);
+                start += p.xy().length / 2;
+            }
+            for (Part p : parts) {
+                for (double v : p.xy()) {
+                    b.putDouble(v);
+                }
+            }
+            contents.add(b.array());
+        }
+        int total = 100 + contents.stream().mapToInt(c -> 8 + c.length).sum();
+        ByteBuffer b = ByteBuffer.allocate(total);
+        b.order(ByteOrder.BIG_ENDIAN).putInt(fileCode);
+        b.position(24);
+        b.putInt(total / 2);
+        b.order(ByteOrder.LITTLE_ENDIAN).putInt(1000).putInt(5);
+        b.position(100);
+        int number = 1;
+        for (byte[] c : contents) {
+            b.order(ByteOrder.BIG_ENDIAN).putInt(number++).putInt(c.length / 2);
+            b.put(c);
+        }
+        Files.write(shp, b.array());
+    }
+
+    /** Поле dBASE: ім'я, тип (C або N), довжина, кількість знаків після коми. */
+    private record Field(String name, char type, int length, int decimals) {
+    }
+
+    /** Синтетичний .dbf (dBASE III) з текстовими значеннями полів. */
+    static void writeDbf(Path dbf, List<Field> fields, List<List<String>> rows) throws IOException {
+        int recLen = 1 + fields.stream().mapToInt(Field::length).sum();
+        int headLen = 32 + 32 * fields.size() + 1;
+        ByteBuffer b = ByteBuffer.allocate(headLen + recLen * rows.size() + 1).order(ByteOrder.LITTLE_ENDIAN);
+        b.put((byte) 3).put((byte) 126).put((byte) 12).put((byte) 18);
+        b.putInt(rows.size()).putShort((short) headLen).putShort((short) recLen);
+        b.position(32);
+        for (Field f : fields) {
+            byte[] name = new byte[11];
+            byte[] n = f.name().getBytes(StandardCharsets.US_ASCII);
+            System.arraycopy(n, 0, name, 0, n.length);
+            b.put(name).put((byte) f.type());
+            b.putInt(0);
+            b.put((byte) f.length()).put((byte) f.decimals());
+            b.put(new byte[14]);
+        }
+        b.put((byte) 0x0D);
+        for (List<String> row : rows) {
+            b.put((byte) ' ');
+            for (int k = 0; k < fields.size(); k++) {
+                Field f = fields.get(k);
+                String v = row.get(k);
+                // Доповнення пробілами до довжини поля в байтах (кирилиця в UTF-8 — 2 байти на літеру).
+                byte[] vb = v.getBytes(StandardCharsets.UTF_8);
+                byte[] cell = new byte[f.length()];
+                java.util.Arrays.fill(cell, f.type() == 'C' ? (byte) 0 : (byte) ' ');   // текст — нульові байти, як у Natural Earth
+                System.arraycopy(vb, 0, cell, f.type() == 'C' ? 0 : f.length() - vb.length, vb.length);
+                b.put(cell);
+            }
+        }
+        b.put((byte) 0x1A);
+        Files.write(dbf, b.array());
+    }
+
+    private static final List<Field> FIELDS = List.of(new Field("NAME", 'C', 16, 0),
+            new Field("HYBAS_ID", 'N', 11, 0), new Field("AREA", 'N', 10, 2));
+
+    /** Квадрат 0…10 з отвором 4…6 (дві частини) і трикутник; третій запис — нульовий. */
+    private Path sample() throws IOException {
+        Part outer = new Part(new double[] {0, 0, 0, 10, 10, 10, 10, 0, 0, 0});
+        Part hole = new Part(new double[] {4, 4, 6, 4, 6, 6, 4, 6, 4, 4});
+        Part tri = new Part(new double[] {20, 0, 25, 5, 30, 0, 20, 0});
+        Path shp = dir.resolve("s.shp");
+        writeShp(shp, List.of(List.of(outer, hole), List.of(tri), List.of()), 9994);
+        writeDbf(dir.resolve("s.dbf"), FIELDS, List.of(List.of("Квадрат", "2080012345", "96.00"),
+                List.of("Triangle", "2080000001", "25.50"), List.of("", "0", "0")));
+        return shp;
+    }
+
+    @Test
+    void readsPolygonPartsAndAttributes() throws IOException {
+        List<ShapefileReader.ShapeRecord> shapes = ShapefileReader.read(sample());
+        assertEquals(3, shapes.size());
+
+        ShapefileReader.ShapeRecord sq = shapes.get(0);
+        assertEquals(1, sq.number());
+        assertEquals(2, sq.parts().size());
+        assertArrayEquals(new double[] {0, 0, 10, 10, 0}, sq.parts().get(0)[0]);
+        assertArrayEquals(new double[] {0, 10, 10, 0, 0}, sq.parts().get(0)[1]);
+        assertArrayEquals(new double[] {4, 6, 6, 4, 4}, sq.parts().get(1)[0]);
+        assertEquals("Квадрат", sq.attributes().get("NAME"));
+        assertEquals(2080012345L, sq.attributes().get("HYBAS_ID"));
+        assertEquals(96.0, (Double) sq.attributes().get("AREA"), 0.0);
+
+        ShapefileReader.ShapeRecord tri = shapes.get(1);
+        assertEquals(1, tri.parts().size());
+        assertArrayEquals(new double[] {0, 5, 0, 0}, tri.parts().get(0)[1]);
+        assertEquals(25.5, (Double) tri.attributes().get("AREA"), 0.0);
+        assertEquals("Triangle", tri.attributes().get("NAME"));
+
+        assertTrue(shapes.get(2).parts().isEmpty(), "нульовий запис — без частин");
+        assertEquals("", shapes.get(2).attributes().get("NAME"));
+    }
+
+    @Test
+    void rejectsWrongFileCode() throws IOException {
+        Path shp = dir.resolve("bad.shp");
+        writeShp(shp, List.of(List.of(new Part(new double[] {0, 0, 1, 0, 1, 1, 0, 0}))), 1234);
+        writeDbf(dir.resolve("bad.dbf"), FIELDS, List.of(List.of("x", "1", "1")));
+        assertThrows(IOException.class, () -> ShapefileReader.read(shp));
+    }
+
+    @Test
+    void requiresDbfWithSameRecordCount() throws IOException {
+        Path shp = sample();
+        Files.delete(dir.resolve("s.dbf"));
+        assertThrows(IOException.class, () -> ShapefileReader.read(shp));
+        writeDbf(dir.resolve("s.dbf"), FIELDS, List.of(List.of("x", "1", "1")));
+        assertThrows(IOException.class, () -> ShapefileReader.read(shp));
+    }
+}

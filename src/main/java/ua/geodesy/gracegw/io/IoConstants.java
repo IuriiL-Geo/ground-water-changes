@@ -101,4 +101,38 @@ final class IoConstants {
     static final Pattern MASCON_DENSITY_PATTERN = Pattern.compile(
             "Water density used to convert to equivalent water height:\\s*([0-9]+(?:\\.[0-9]+)?)\\s*kg/m",
             Pattern.CASE_INSENSITIVE);
+
+    // ---- ESRI Shapefile і dBASE (ESRI Shapefile Technical Description, 1998) ----
+
+    /** Код файлу .shp у байтах 0–3 (великий порядок байтів). */
+    static final int SHP_FILE_CODE = 9994;
+
+    /** Довжина заголовка файлу .shp, байти. */
+    static final int SHP_HEADER_LENGTH = 100;
+
+    /** Зміщення довжини файлу (у 16-бітних словах, великий порядок байтів) у заголовку .shp. */
+    static final int SHP_FILE_LENGTH_OFFSET = 24;
+
+    /** Байтів в одному 16-бітному слові — одиниці довжин у заголовках .shp. */
+    static final int SHP_WORD_BYTES = 2;
+
+    /** Типи фігур: нульова, полігон, полігон із Z, полігон із M (решта — помилка). */
+    static final int SHP_NULL = 0;
+    static final Set<Integer> SHP_POLYGON_TYPES = Set.of(5, 15, 25);
+
+    /** Довжина рамки фігури (4 значення double), байти — пропускається. */
+    static final int SHP_BOX_BYTES = 32;
+
+    /** dBASE: зміщення кількості записів, довжини заголовка і довжини запису; довжина опису поля. */
+    static final int DBF_RECORD_COUNT_OFFSET = 4;
+    static final int DBF_HEADER_LENGTH_OFFSET = 8;
+    static final int DBF_RECORD_LENGTH_OFFSET = 10;
+    static final int DBF_FIELD_DESCRIPTOR_LENGTH = 32;
+    static final int DBF_FIELD_NAME_LENGTH = 11;
+    static final int DBF_FIELD_TYPE_OFFSET = 11;
+    static final int DBF_FIELD_LENGTH_OFFSET = 16;
+    static final int DBF_FIELD_DECIMALS_OFFSET = 17;
+
+    /** Кінець описів полів у заголовку .dbf. */
+    static final byte DBF_HEADER_TERMINATOR = 0x0D;
 }
