@@ -1,6 +1,7 @@
 package ua.geodesy.gracegw.hydro;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
@@ -8,17 +9,32 @@ import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.hipparchus.stat.correlation.PearsonsCorrelation;
+import org.hipparchus.stat.regression.OLSMultipleLinearRegression;
 import org.junit.jupiter.api.Test;
+import ua.geodesy.gracegw.corr.CorrectedSeries;
+import ua.geodesy.gracegw.corr.LoveNumbers;
+import ua.geodesy.gracegw.corr.RawCorrectedSeries;
+import ua.geodesy.gracegw.filter.DdkFilter;
+import ua.geodesy.gracegw.filter.FilterChain;
 import ua.geodesy.gracegw.io.GridSeries;
+import ua.geodesy.gracegw.io.NetcdfGridReader;
 import ua.geodesy.gracegw.io.NetcdfGridWriter;
 import ua.geodesy.gracegw.sh.GeographicGrid;
+import ua.geodesy.gracegw.sh.ShSynthesis;
 
 /**
- * Перевірки модуля hydro на справжніх даних: маски України й басейнів на сітці 0,5°.
+ * Перевірки модуля hydro на справжніх даних: маски України й басейнів на сітці 0,5°; регіональні ряди
+ * моделей суші GLDAS-2.1 (Noah, CLSM, VIC) і ERA5-Land та їхня узгодженість з TWSA GRACE.
  * Запуск: {@code ./mvnw test -Dtest=HydroIT}; без даних тест пропускається. Маски записує в
- * {@code data/processed/hydro/masks/} (netCDF-3 для GMT), площі — в {@code areas.txt}.
+ * {@code data/processed/hydro/masks/} (netCDF-3 для GMT), площі — в {@code areas.txt}, ряди моделей —
+ * у {@code model_<МОДЕЛЬ>.txt}.
  */
 class HydroIT {
 
@@ -85,5 +101,148 @@ class HydroIT {
             }
         }
         return null;
+    }
+
+    // ---- Моделі суші ----
+
+    static final Path GLDAS = Path.of("data/raw/gldas");
+    static final Path ERA5 = Path.of("data/raw/era5land");
+    static final Path DDK_DIR = Path.of("data/raw/ddk");
+    static final int NMAX = 60;
+    /** Область читання моделей: та сама, що й сітка масок. */
+    static final NetcdfGridReader.Region REGION = new NetcdfGridReader.Region(43, 58, 16, 42);
+    /** Крок підточок маски, градуси: кількість підточок у клітинці моделі — крок сітки / 0,05°. */
+    private static final double MASK_SUBSTEP_DEG = 0.05;
+
+    static Path modelDir(LandModel m) {
+        return m == LandModel.ERA5LAND ? ERA5 : GLDAS.resolve(m.name());
+    }
+
+    /** Маски на сітці моделі з підточками ≈ 0,05°. */
+    static Map<String, RegionMask> masksOn(GeographicGrid g) {
+        double step = g.latNorthBound(0) - g.latSouthBound(0);
+        int sub = Math.max(2, (int) Math.round(step / MASK_SUBSTEP_DEG));
+        try {
+            return StudyRegions.masks(g, NATURAL_EARTH, HYDROBASINS, sub);
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private static CorrectedSeries.Series csr;
+
+    /** Ряд CSR з усіма поправками (corr), один раз на запуск. */
+    static synchronized CorrectedSeries.Series csr() throws IOException {
+        if (csr == null) {
+            csr = RawCorrectedSeries.build(RawCorrectedSeries.gia()).get("CSR");
+        }
+        return csr;
+    }
+
+    /** Середня TWSA GRACE (CSR, DDK3, n ≤ 60) по масках сітки 0,5°: місяці і ряди регіонів. */
+    record Grace(List<YearMonth> months, double[] years, Map<String, double[]> series) {
+    }
+
+    static Grace grace(FilterChain chain, Map<String, RegionMask> masks) throws IOException {
+        CorrectedSeries.Series s = csr();
+        double[] ewh = RawCorrectedSeries.ewhWeights(LoveNumbers.Set.LOADDEF2019, s.radius(), NMAX);
+        double[] beta = chain.degreeWeights(s.radius(), NMAX);
+        double[] w = new double[NMAX + 1];
+        for (int n = 0; n <= NMAX; n++) {
+            w[n] = ewh[n] * beta[n];
+        }
+        List<YearMonth> months = new ArrayList<>();
+        double[] years = new double[s.months().size()];
+        Map<String, double[]> out = new LinkedHashMap<>();
+        masks.keySet().forEach(k -> out.put(k, new double[years.length]));
+        int k = 0;
+        for (CorrectedSeries.Month m : s.months()) {
+            double[][] v = ShSynthesis.grid(chain.apply(m.anomalies()), w, GRID);
+            months.add(m.month());
+            years[k] = m.midYear();
+            for (Map.Entry<String, RegionMask> e : masks.entrySet()) {
+                out.get(e.getKey())[k] = e.getValue().mean(v);
+            }
+            k++;
+        }
+        return new Grace(months, years, out);
+    }
+
+    /** Залишки після МНК-моделі «зсув + тренд». */
+    static double[] detrend(double[] t, double[] y) {
+        double[][] x = new double[t.length][1];
+        for (int k = 0; k < t.length; k++) {
+            x[k][0] = t[k] - 2015;
+        }
+        OLSMultipleLinearRegression ols = new OLSMultipleLinearRegression();
+        ols.newSampleData(y, x);
+        return ols.estimateResiduals();
+    }
+
+    @Test
+    void landModelSeriesAgreeWithGrace() throws IOException {
+        assumeTrue(Files.exists(NATURAL_EARTH) && Files.exists(HYDROBASINS) && Files.isDirectory(DDK_DIR),
+                "немає меж або DDK");
+        Map<String, RegionMask> masks05 = masksOn(GRID);
+        Grace g = grace(FilterChain.ddk(DdkFilter.Level.DDK3, DDK_DIR), masks05);
+        Files.createDirectories(OUT);
+        for (LandModel model : LandModel.values()) {
+            Path dir = modelDir(model);
+            if (!Files.isDirectory(dir) || model.files(dir).isEmpty()) {
+                System.out.println(model + ": немає файлів");
+                continue;
+            }
+            long t0 = System.nanoTime();
+            Map<String, RegionMask>[] used = new Map[1];
+            ModelStorage s = ModelStorage.read(model, dir, REGION, grid -> used[0] = masksOn(grid))
+                    .anomalies(RawCorrectedSeries.REF);
+            double sec = (System.nanoTime() - t0) * 1e-9;
+            try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(OUT.resolve("model_" + model + ".txt"),
+                    StandardCharsets.UTF_8))) {
+                w.printf(Locale.ROOT, "# %s: аномалії (опорний період %.1f-%.3f) середніх по масках, мм%n", model,
+                        RawCorrectedSeries.REF.startYear(), RawCorrectedSeries.REF.endYear());
+                w.print("# decimal_year");
+                for (String r : s.regions()) {
+                    for (ModelStorage.Component c : ModelStorage.Component.values()) {
+                        w.print(" " + r + "_" + c);
+                    }
+                }
+                w.println();
+                double[] t = s.decimalYears();
+                for (int k = 0; k < t.length; k++) {
+                    w.printf(Locale.ROOT, "%.4f", t[k]);
+                    for (String r : s.regions()) {
+                        for (ModelStorage.Component c : ModelStorage.Component.values()) {
+                            w.printf(Locale.ROOT, " %.3f", s.series(r, c)[k]);
+                        }
+                    }
+                    w.println();
+                }
+            }
+            // Покриття басейнів сіткою моделі: площа маски на сітці моделі / на сітці 0,5°.
+            StringBuilder cov = new StringBuilder();
+            for (Basin b : Basin.values()) {
+                cov.append(String.format(Locale.ROOT, " %s %.3f", b.code(),
+                        used[0].get(b.code()).area() / masks05.get(b.code()).area()));
+            }
+            // Узгодженість з GRACE над Україною: кореляція рядів без тренду на спільних місяцях.
+            double[] mt = s.aligned(StudyRegions.UKRAINE, ModelStorage.Component.TWS, g.months());
+            List<double[]> pairs = new ArrayList<>();
+            for (int k = 0; k < mt.length; k++) {
+                if (!Double.isNaN(mt[k])) {
+                    pairs.add(new double[] {g.years()[k], mt[k], g.series().get(StudyRegions.UKRAINE)[k]});
+                }
+            }
+            double[] tt = pairs.stream().mapToDouble(p -> p[0]).toArray();
+            double[] r1 = detrend(tt, pairs.stream().mapToDouble(p -> p[1]).toArray());
+            double[] r2 = detrend(tt, pairs.stream().mapToDouble(p -> p[2]).toArray());
+            double r = new PearsonsCorrelation().correlation(r1, r2);
+            System.out.printf(Locale.ROOT, "%s: місяців %d (%s…%s), спільних з GRACE %d, r без тренду %.3f, %.1f с;"
+                    + " покриття%s%n", model, s.months().size(), s.months().get(0),
+                    s.months().get(s.months().size() - 1), pairs.size(), r, sec, cov);
+            if (model.isGlobal()) {
+                assertTrue(r > 0.7, model + ": r = " + r);
+            }
+        }
     }
 }

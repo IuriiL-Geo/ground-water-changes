@@ -34,4 +34,19 @@ public final class HydroConstants {
 
     /** Значення NEXT_DOWN для гирла (стік в океан або безстічна западина). */
     public static final long HYBAS_OUTLET = 0L;
+
+    // ---- Моделі суші ----
+
+    /**
+     * Товщини 4 шарів ґрунту ERA5-Land (0–7, 7–28, 28–100, 100–289 см), м — ті самі, що в схемі HTESSEL
+     * моделі IFS ECMWF (Muñoz-Sabater et al., 2021, ESSD 13, розд. 2 [перевірити]). Об'ємна волога θ (м³/м³)
+     * переводиться в шар води θ·Δz.
+     */
+    static final double[] ERA5_LAYER_THICKNESS_M = {0.07, 0.21, 0.72, 1.89};
+
+    /**
+     * Множник для полів GLDAS у кг/м²: шар води 1 кг/м² = 1 мм при ρw = 1000 кг/м³
+     * (PhysicalConstants.RHO_WATER).
+     */
+    static final double KG_PER_M2_TO_MM = 1.0;
 }
