@@ -1,5 +1,7 @@
 package ua.geodesy.gracegw.corr;
 
+import java.time.LocalDate;
+
 /** Константи пакета {@code corr} з поясненнями. */
 final class CorrConstants {
 
@@ -24,4 +26,24 @@ final class CorrConstants {
 
     /** Множник при l′1 у зсуві для CF. */
     static final double FRAME_CF_L_WEIGHT = 2.0;
+
+    /** Позначення місії GRACE у назвах і заголовках файлів GSM. */
+    static final String MISSION_GRACE = "GRAC";
+
+    /** Позначення місії GRACE-FO. */
+    static final String MISSION_GRACE_FO = "GRFO";
+
+    /**
+     * Перший місяць GRACE, у якому C̄30 замінюють значенням TN-14: серпень 2016 р., після вимкнення
+     * акселерометра GRACE-B, коли якість C̄30 GRACE погіршилася (Loomis et al., 2020, Geophys. Res. Lett. 47,
+     * e2019GL085488 [перевірити розділ]). Для GRACE-FO C̄30 замінюють завжди.
+     */
+    static final LocalDate GRACE_C30_REPLACEMENT_START = LocalDate.of(2016, 8, 1);
+
+    /**
+     * Найменша частка інтервалу GSM, яку має покривати запис TN-13 або TN-14, щоб вважатися записом того
+     * самого місяця. На всіх 1565 файлах GSM (18.12.2026) найменше перекриття з TN-14 — 0,87, з TN-13 — 1,0,
+     * а друге за величиною — не більше 0,63; поріг 0,5 відсікає сусідній місяць.
+     */
+    static final double TN_MIN_OVERLAP_FRACTION = 0.5;
 }
