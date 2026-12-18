@@ -20,10 +20,12 @@ import static ua.geodesy.gracegw.io.IoConstants.SHP_WORD_BYTES;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -60,20 +62,48 @@ public final class ShapefileReader {
      * @throws IOException якщо файлу немає, формат не той або кількості записів .shp і .dbf різні
      */
     public static List<ShapeRecord> read(Path shp) throws IOException {
-        List<List<double[][]>> shapes = readShp(shp);
+        return read(shp, null);
+    }
+
+    /**
+     * Читає лише полігони, рамка яких (з заголовка запису) перетинає задану, — для великих наборів
+     * (HydroLAKES, 1,4 млн полігонів): точки й атрибути інших записів не розбираються. Нульові записи
+     * пропускаються. Номери записів — як у файлі.
+     *
+     * @param xmin мінімальна довгота рамки, градуси (так само {@code ymin}, {@code xmax}, {@code ymax})
+     * @throws IOException якщо файлу немає, формат не той або кількості записів .shp і .dbf різні
+     */
+    public static List<ShapeRecord> read(Path shp, double xmin, double ymin, double xmax, double ymax)
+            throws IOException {
+        return read(shp, new double[] {xmin, ymin, xmax, ymax});
+    }
+
+    private static List<ShapeRecord> read(Path shp, double[] box) throws IOException {
+        Shapes shapes = readShp(shp, box);
         Path dbf = sibling(shp, ".dbf");
         if (!Files.exists(dbf)) {
             throw new IOException("Немає файлу атрибутів " + dbf);
         }
-        List<Map<String, Object>> attrs = readDbf(dbf, charset(shp));
-        if (attrs.size() != shapes.size()) {
-            throw new IOException("Записів у .shp " + shapes.size() + ", а в .dbf " + attrs.size() + ": " + shp);
-        }
-        List<ShapeRecord> out = new ArrayList<>(shapes.size());
-        for (int k = 0; k < shapes.size(); k++) {
-            out.add(new ShapeRecord(k + 1, shapes.get(k), attrs.get(k)));
+        List<Map<String, Object>> attrs = readDbf(dbf, charset(shp), shapes.total(), shapes.numbers());
+        List<ShapeRecord> out = new ArrayList<>(shapes.parts().size());
+        for (int k = 0; k < shapes.parts().size(); k++) {
+            out.add(new ShapeRecord(shapes.numbers()[k], shapes.parts().get(k), attrs.get(k)));
         }
         return Collections.unmodifiableList(out);
+    }
+
+    /** Відібрані записи .shp: номери (з 1), частини і загальна кількість записів у файлі. */
+    private record Shapes(int[] numbers, List<List<double[][]>> parts, int total) {
+    }
+
+    /** Відображення файлу в пам'ять (лише читання): великі файли не копіюються в купу. */
+    private static ByteBuffer map(Path file) throws IOException {
+        try (FileChannel ch = FileChannel.open(file, StandardOpenOption.READ)) {
+            if (ch.size() > Integer.MAX_VALUE) {
+                throw new IOException("Файл більший за 2 ГБ: " + file);
+            }
+            return ch.map(FileChannel.MapMode.READ_ONLY, 0, ch.size());
+        }
     }
 
     private static Path sibling(Path shp, String ext) {
@@ -93,8 +123,8 @@ public final class ShapefileReader {
         return StandardCharsets.UTF_8;
     }
 
-    private static List<List<double[][]>> readShp(Path shp) throws IOException {
-        ByteBuffer b = ByteBuffer.wrap(Files.readAllBytes(shp));
+    private static Shapes readShp(Path shp, double[] box) throws IOException {
+        ByteBuffer b = map(shp);
         if (b.limit() < SHP_HEADER_LENGTH || b.order(ByteOrder.BIG_ENDIAN).getInt(0) != SHP_FILE_CODE) {
             throw new IOException("Не файл ESRI Shapefile: " + shp);
         }
@@ -102,27 +132,45 @@ public final class ShapefileReader {
         if (declared != b.limit()) {
             throw new IOException("Довжина у заголовку " + declared + " ≠ розміру файлу " + b.limit() + ": " + shp);
         }
-        List<List<double[][]>> out = new ArrayList<>();
+        List<List<double[][]>> parts = new ArrayList<>();
+        List<Integer> numbers = new ArrayList<>();
+        int total = 0;
         int pos = SHP_HEADER_LENGTH;
         while (pos < b.limit()) {
             b.order(ByteOrder.BIG_ENDIAN);
             int contentBytes = b.getInt(pos + Integer.BYTES) * SHP_WORD_BYTES;
             int start = pos + 2 * Integer.BYTES;
+            total++;
             if (start + contentBytes > b.limit()) {
-                throw new IOException("Запис " + (out.size() + 1) + " виходить за кінець файлу: " + shp);
+                throw new IOException("Запис " + total + " виходить за кінець файлу: " + shp);
             }
             b.order(ByteOrder.LITTLE_ENDIAN);
             int type = b.getInt(start);
             if (type == SHP_NULL) {
-                out.add(List.of());
+                if (box == null) {
+                    parts.add(List.of());
+                    numbers.add(total);
+                }
             } else if (SHP_POLYGON_TYPES.contains(type)) {
-                out.add(polygon(b, start + Integer.BYTES, shp, out.size() + 1));
+                if (box == null || intersects(b, start + Integer.BYTES, box)) {
+                    parts.add(polygon(b, start + Integer.BYTES, shp, total));
+                    numbers.add(total);
+                }
             } else {
                 throw new IOException("Тип фігури " + type + " не підтримується (лише полігони): " + shp);
             }
             pos = start + contentBytes;
         }
-        return out;
+        return new Shapes(numbers.stream().mapToInt(Integer::intValue).toArray(), parts, total);
+    }
+
+    /** Чи перетинає рамка запису (xmin, ymin, xmax, ymax на початку вмісту полігона) задану рамку. */
+    private static boolean intersects(ByteBuffer b, int pos, double[] box) {
+        double xmin = b.getDouble(pos);
+        double ymin = b.getDouble(pos + Double.BYTES);
+        double xmax = b.getDouble(pos + 2 * Double.BYTES);
+        double ymax = b.getDouble(pos + 3 * Double.BYTES);
+        return xmax >= box[0] && xmin <= box[2] && ymax >= box[1] && ymin <= box[3];
     }
 
     /** Вміст полігона після типу: рамка, кількість частин і точок, індекси початку частин, точки (x, y). */
@@ -160,40 +208,50 @@ public final class ShapefileReader {
     private record Field(String name, char type, int length, int decimals) {
     }
 
-    private static List<Map<String, Object>> readDbf(Path dbf, Charset cs) throws IOException {
-        byte[] bytes = Files.readAllBytes(dbf);
-        ByteBuffer b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+    /** Атрибути записів із заданими номерами (з 1); {@code total} — кількість записів у .shp. */
+    private static List<Map<String, Object>> readDbf(Path dbf, Charset cs, int total, int[] numbers)
+            throws IOException {
+        ByteBuffer b = map(dbf).order(ByteOrder.LITTLE_ENDIAN);
         int count = b.getInt(DBF_RECORD_COUNT_OFFSET);
         int headLen = Short.toUnsignedInt(b.getShort(DBF_HEADER_LENGTH_OFFSET));
         int recLen = Short.toUnsignedInt(b.getShort(DBF_RECORD_LENGTH_OFFSET));
         List<Field> fields = new ArrayList<>();
-        for (int p = DBF_FIELD_DESCRIPTOR_LENGTH; p < headLen && bytes[p] != DBF_HEADER_TERMINATOR;
+        for (int p = DBF_FIELD_DESCRIPTOR_LENGTH; p < headLen && b.get(p) != DBF_HEADER_TERMINATOR;
                 p += DBF_FIELD_DESCRIPTOR_LENGTH) {
             int nameLen = 0;
-            while (nameLen < DBF_FIELD_NAME_LENGTH && bytes[p + nameLen] != 0) {
+            while (nameLen < DBF_FIELD_NAME_LENGTH && b.get(p + nameLen) != 0) {
                 nameLen++;
             }
-            fields.add(new Field(new String(bytes, p, nameLen, StandardCharsets.US_ASCII).trim(),
-                    (char) bytes[p + DBF_FIELD_TYPE_OFFSET], Byte.toUnsignedInt(bytes[p + DBF_FIELD_LENGTH_OFFSET]),
-                    Byte.toUnsignedInt(bytes[p + DBF_FIELD_DECIMALS_OFFSET])));
+            fields.add(new Field(new String(bytes(b, p, nameLen), StandardCharsets.US_ASCII).trim(),
+                    (char) b.get(p + DBF_FIELD_TYPE_OFFSET), Byte.toUnsignedInt(b.get(p + DBF_FIELD_LENGTH_OFFSET)),
+                    Byte.toUnsignedInt(b.get(p + DBF_FIELD_DECIMALS_OFFSET))));
         }
         if (1 + fields.stream().mapToInt(Field::length).sum() != recLen) {
             throw new IOException("Довжина запису .dbf не дорівнює сумі довжин полів: " + dbf);
         }
-        if ((long) headLen + (long) count * recLen > bytes.length) {
+        if ((long) headLen + (long) count * recLen > b.limit()) {
             throw new IOException("Файл .dbf коротший, ніж оголошено в заголовку: " + dbf);
         }
-        List<Map<String, Object>> out = new ArrayList<>(count);
-        for (int r = 0; r < count; r++) {
-            int p = headLen + r * recLen + 1;   // перший байт запису — позначка вилучення
+        if (count != total) {
+            throw new IOException("Записів у .shp " + total + ", а в .dbf " + count + ": " + dbf);
+        }
+        List<Map<String, Object>> out = new ArrayList<>(numbers.length);
+        for (int number : numbers) {
+            int p = headLen + (number - 1) * recLen + 1;   // перший байт запису — позначка вилучення
             Map<String, Object> row = new LinkedHashMap<>();
             for (Field f : fields) {
-                String raw = new String(bytes, p, f.length(), cs);
-                row.put(f.name(), value(f, raw, dbf, r + 1));
+                String raw = new String(bytes(b, p, f.length()), cs);
+                row.put(f.name(), value(f, raw, dbf, number));
                 p += f.length();
             }
             out.add(Collections.unmodifiableMap(row));
         }
+        return out;
+    }
+
+    private static byte[] bytes(ByteBuffer b, int pos, int len) {
+        byte[] out = new byte[len];
+        b.get(pos, out);
         return out;
     }
 

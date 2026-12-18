@@ -39,7 +39,19 @@ class ShapefileReaderTest {
             int npts = parts.stream().mapToInt(p -> p.xy().length / 2).sum();
             ByteBuffer b = ByteBuffer.allocate(44 + 4 * parts.size() + 16 * npts).order(ByteOrder.LITTLE_ENDIAN);
             b.putInt(5);
-            b.putDouble(0).putDouble(0).putDouble(0).putDouble(0);   // рамку читач не використовує
+            double xmin = Double.POSITIVE_INFINITY;
+            double ymin = Double.POSITIVE_INFINITY;
+            double xmax = Double.NEGATIVE_INFINITY;
+            double ymax = Double.NEGATIVE_INFINITY;
+            for (Part p : parts) {
+                for (int i = 0; i < p.xy().length; i += 2) {
+                    xmin = Math.min(xmin, p.xy()[i]);
+                    xmax = Math.max(xmax, p.xy()[i]);
+                    ymin = Math.min(ymin, p.xy()[i + 1]);
+                    ymax = Math.max(ymax, p.xy()[i + 1]);
+                }
+            }
+            b.putDouble(xmin).putDouble(ymin).putDouble(xmax).putDouble(ymax);   // рамка запису
             b.putInt(parts.size()).putInt(npts);
             int start = 0;
             for (Part p : parts) {
@@ -162,5 +174,20 @@ class ShapefileReaderTest {
         assertThrows(IOException.class, () -> ShapefileReader.read(shp));
         writeDbf(dir.resolve("s.dbf"), FIELDS, List.of(List.of("x", "1", "1")));
         assertThrows(IOException.class, () -> ShapefileReader.read(shp));
+    }
+
+    @Test
+    void boundingBoxSelectsRecordsWithOriginalNumbers() throws IOException {
+        Path shp = sample();
+        List<ShapefileReader.ShapeRecord> all = ShapefileReader.read(shp);
+        // Рамка 18…40 × −1…3 перетинає лише трикутник (20…30 × 0…5); нульовий запис не повертається.
+        List<ShapefileReader.ShapeRecord> sel = ShapefileReader.read(shp, 18, -1, 40, 3);
+        assertEquals(1, sel.size());
+        assertEquals(2, sel.get(0).number());
+        assertEquals("Triangle", sel.get(0).attributes().get("NAME"));
+        assertArrayEquals(all.get(1).parts().get(0)[0], sel.get(0).parts().get(0)[0]);
+        // Рамка, що охоплює все, дає обидва полігони; рамка поза ними — нічого.
+        assertEquals(2, ShapefileReader.read(shp, -100, -100, 100, 100).size());
+        assertTrue(ShapefileReader.read(shp, 50, 50, 60, 60).isEmpty());
     }
 }
