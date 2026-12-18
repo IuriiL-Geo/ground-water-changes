@@ -203,6 +203,29 @@ public final class RegionMask {
     }
 
     /**
+     * Частка площі регіону (ваги «частка × площа клітинки»), де поле має значення (не NaN): 0…1.
+     */
+    public double coverage(double[][] values) {
+        if (values.length != fraction.length || values.length > 0 && values[0].length != fraction[0].length) {
+            throw new IllegalArgumentException("Розмір поля не збігається з сіткою маски");
+        }
+        double all = 0;
+        double valid = 0;
+        for (int i = 0; i < fraction.length; i++) {
+            for (int j = 0; j < fraction[i].length; j++) {
+                if (fraction[i][j] > 0) {
+                    double w = fraction[i][j] * grid.cellArea(i, j);
+                    all += w;
+                    if (!Double.isNaN(values[i][j])) {
+                        valid += w;
+                    }
+                }
+            }
+        }
+        return all > 0 ? valid / all : 0.0;
+    }
+
+    /**
      * Середнє поля по регіону з вагами «частка × площа клітинки»; NaN пропускаються.
      *
      * @return середнє або NaN, якщо в регіоні немає жодного значення

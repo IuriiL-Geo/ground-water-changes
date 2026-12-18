@@ -46,6 +46,16 @@ class RegionMaskTest {
     }
 
     @Test
+    void coverageIsAreaShareOfValidCells() {
+        // Регіон — дві клітинки однакової широти; одна без даних: покриття 1/2.
+        GeographicGrid g = GeographicGrid.regular(50, 51, 20, 22, 1);
+        RegionMask m = RegionMask.of(g, 10, List.of(rect(19, 23, 49, 52)));
+        assertEquals(1.0, m.coverage(new double[][] {{1.0, 2.0}}), 1e-12);
+        assertEquals(0.5, m.coverage(new double[][] {{1.0, Double.NaN}}), 1e-12);
+        assertEquals(0.0, m.coverage(new double[][] {{Double.NaN, Double.NaN}}), 0.0);
+    }
+
+    @Test
     void meanOfConstantAndLinearFields() {
         GeographicGrid g = GeographicGrid.regular(40, 56, 20, 44, 0.5);
         RegionMask m = RegionMask.of(g, 10, List.of(rect(22.2, 40.9, 44.1, 52.7)));
