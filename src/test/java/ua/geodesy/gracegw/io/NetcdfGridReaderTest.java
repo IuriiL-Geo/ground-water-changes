@@ -51,6 +51,12 @@ class NetcdfGridReaderTest {
      */
     private Path masconLike(String name, double lon0, boolean descendingLat, String units)
             throws IOException, InvalidRangeException {
+        return masconLike(name, lon0, descendingLat, units, "units");
+    }
+
+    /** Те саме з довільною назвою атрибута одиниць (у масконах CSR — «Units»). */
+    private Path masconLike(String name, double lon0, boolean descendingLat, String units, String unitsAttr)
+            throws IOException, InvalidRangeException {
         Path p = dir.resolve(name);
         double[] lat = new double[NLAT];
         for (int i = 0; i < NLAT; i++) {
@@ -82,11 +88,11 @@ class NetcdfGridReaderTest {
         b.addVariable("lat", DataType.DOUBLE, "lat").addAttribute(new Attribute("units", "degrees_north"));
         b.addVariable("lon", DataType.DOUBLE, "lon").addAttribute(new Attribute("units", "degrees_east"));
         b.addVariable("time", DataType.DOUBLE, "time")
-                .addAttribute(new Attribute("units", "days since 2002-01-01T00:00:00Z"))
+                .addAttribute(new Attribute(unitsAttr, "days since 2002-01-01T00:00:00Z"))
                 .addAttribute(new Attribute("bounds", "time_bounds"));
         b.addVariable("time_bounds", DataType.DOUBLE, "time bounds");
         b.addVariable("lwe_thickness", DataType.DOUBLE, "time lat lon")
-                .addAttribute(new Attribute("units", units))
+                .addAttribute(new Attribute(unitsAttr, units))
                 .addAttribute(new Attribute("_FillValue", FILL));
         try (NetcdfFormatWriter w = b.build()) {
             w.write("lat", Array.makeFromJavaArray(lat));
@@ -185,6 +191,15 @@ class NetcdfGridReaderTest {
         GridSeries raw = NetcdfGridReader.read(p, "lwe_thickness", r);
         assertEquals("furlong", raw.units());
         assertValues(raw, 1.0);
+    }
+
+    @Test
+    void unitsAttributeNameIsCaseInsensitiveAsInCsrMascons() throws Exception {
+        Path p = masconLike("csr.nc", 5, false, "cm", "Units");
+        GridSeries s = NetcdfGridReader.readEwh(p, "lwe_thickness", new Region(40, 60, 20, 40));
+        assertEquals("mm", s.units());
+        assertValues(s, 10.0);
+        assertEquals(LocalDateTime.of(2004, 1, 16, 12, 0), s.time()[0]);
     }
 
     @Test

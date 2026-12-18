@@ -142,6 +142,17 @@ class NetcdfGridWriterTest {
     }
 
     @Test
+    void valuesAreTheFirstMultiDimensionalVariable() throws IOException {
+        // Змінна значень — перша з ≥ 2 вимірами (для програм, що беруть першу змінну даних).
+        Path p = dir.resolve("g.nc");
+        NetcdfGridWriter.write(p, twoMonths(), "тест", "синтетичні дані");
+        try (NetcdfFile nc = NetcdfFiles.open(p.toString())) {
+            Variable first = nc.getVariables().stream().filter(v -> v.getRank() >= 2).findFirst().orElseThrow();
+            assertEquals("ewh", first.getShortName());
+        }
+    }
+
+    @Test
     void staticFieldHasNoTimeDimension() throws IOException {
         Path p = dir.resolve("e.nc");
         GridSeries s = GridSeries.ofField("trend", "mm/year", "тренд", GRID, field(0));

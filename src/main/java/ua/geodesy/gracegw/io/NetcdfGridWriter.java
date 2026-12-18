@@ -26,6 +26,10 @@ import ucar.nc2.write.NetcdfFormatWriter;
  * Запис {@link GridSeries} у netCDF-3 (64-bit offset) за конвенціями CF і COARDS — формат, який GMT
  * читає напряму ({@code gmt grdimage файл.nc}, для ряду — {@code файл.nc?ewh[k]}).
  *
+ * <p>Статичне поле (тренд, амплітуда, окремий місяць) записується двовимірним, і GMT читає його без
+ * імені змінної: {@code gmt grdimage файл.nc}. У файлі ряду GMT без імені взяв би {@code time_bounds},
+ * тому там імʼя обовʼязкове: {@code файл.nc?ewh[k]} (перевірено {@code scripts/check/netcdf_gmt.sh}).
+ *
  * <p>Структура файлу:
  * <ul>
  *   <li>виміри {@code lat}, {@code lon}; для ряду — ще {@code time} і {@code nv} = 2;</li>
@@ -77,9 +81,20 @@ public final class NetcdfGridWriter {
                 .addAttribute(new Attribute("long_name", "longitude"))
                 .addAttribute(range(g.lonWestBound(0), g.lonEastBound(nlon - 1)));
 
-        String dims = "lat lon";
+        // Змінну значень оголошуємо першою після координат (зручно для програм, що беруть першу
+        // змінну даних). GMT 6.5 без імені бере першу змінну рівно з двома вимірами — у ряді це
+        // time_bounds, тому для рядів імʼя в GMT вказують завжди: файл.nc?ewh[k].
         if (s.hasTime()) {
             b.addDimension("time", s.size());
+            if (s.hasBounds()) {
+                b.addDimension("nv", 2);
+            }
+        }
+        b.addVariable(s.name(), DataType.FLOAT, s.hasTime() ? "time lat lon" : "lat lon")
+                .addAttribute(new Attribute("units", s.units()))
+                .addAttribute(new Attribute("long_name", s.longName()))
+                .addAttribute(new Attribute("_FillValue", Float.NaN));
+        if (s.hasTime()) {
             Variable.Builder<?> time = b.addVariable("time", DataType.DOUBLE, "time")
                     .addAttribute(new Attribute("units", NC_TIME_UNITS))
                     .addAttribute(new Attribute("standard_name", "time"))
@@ -87,19 +102,13 @@ public final class NetcdfGridWriter {
                     .addAttribute(new Attribute("calendar", "standard"));
             if (s.hasBounds()) {
                 time.addAttribute(new Attribute("bounds", "time_bounds"));
-                b.addDimension("nv", 2);
                 b.addVariable("time_bounds", DataType.DOUBLE, "time nv")
                         .addAttribute(new Attribute("units", NC_TIME_UNITS));
             }
             b.addVariable("decimal_year", DataType.DOUBLE, "time")
                     .addAttribute(new Attribute("units", "year"))
                     .addAttribute(new Attribute("long_name", "десятковий рік середини інтервалу"));
-            dims = "time " + dims;
         }
-        b.addVariable(s.name(), DataType.FLOAT, dims)
-                .addAttribute(new Attribute("units", s.units()))
-                .addAttribute(new Attribute("long_name", s.longName()))
-                .addAttribute(new Attribute("_FillValue", Float.NaN));
 
         try (NetcdfFormatWriter w = b.build()) {
             w.write("lat", Array.makeFromJavaArray(g.latitudes()));

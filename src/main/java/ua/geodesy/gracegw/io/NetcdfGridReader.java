@@ -39,6 +39,7 @@ import ucar.nc2.time.CalendarDateUnit;
  *       частини).</li>
  *   <li>{@code _FillValue}, {@code missing_value}, {@code scale_factor}, {@code add_offset}
  *       застосовує NetCDF-Java ({@link NetcdfDatasets#openDataset}); пропуски — NaN.</li>
+ *   <li>Атрибут одиниць шукається без урахування регістру (у масконах CSR — {@code Units}).</li>
  *   <li>Час — за CF (атрибут {@code units} «… since …»); якщо є {@code bounds}, момент — середина
  *       інтервалу осереднення, як для GSM.</li>
  * </ul>
@@ -131,7 +132,7 @@ public final class NetcdfGridReader {
             GeographicGrid grid = GeographicGrid.regular(south, south + nlat * step, west, west + nlon * step, step);
 
             double scale = 1.0;
-            String units = v.findAttributeString("units", "");
+            String units = v.attributes().findAttValueIgnoreCase("units", "");
             if (toMillimetres) {
                 Double s = MM_PER_UNIT.get(units.strip().toLowerCase(Locale.ROOT));
                 if (s == null) {
@@ -231,7 +232,7 @@ public final class NetcdfGridReader {
     }
 
     private static CalendarDateUnit timeUnit(Path file, Variable t) throws IOException {
-        String units = t.findAttributeString("units", null);
+        String units = t.attributes().findAttValueIgnoreCase("units", null);
         if (units == null || !units.contains("since")) {
             throw new IOException(file + ": час " + t.getShortName() + " без одиниць CF «… since …»");
         }
