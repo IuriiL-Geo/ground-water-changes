@@ -245,4 +245,86 @@ class HydroIT {
             }
         }
     }
+
+    // ---- Коефіцієнти підсилення ----
+
+    /** Глобальна область читання GLDAS (для аналізу за сферичними функціями). */
+    static final NetcdfGridReader.Region GLOBE = new NetcdfGridReader.Region(-90, 90, -180, 180);
+
+    /**
+     * k за моделлю GLDAS для тих самих регіонів і того самого фільтра, що й дані GRACE. Модельна TWS
+     * читається глобально місяць за місяцем.
+     */
+    static GainFactors.Result gain(LandModel model, FilterChain chain) throws IOException {
+        CorrectedSeries.Series s = csr();
+        double[] ewh = RawCorrectedSeries.ewhWeights(LoveNumbers.Set.LOADDEF2019, s.radius(), NMAX);
+        GainFactors gf = null;
+        for (Path f : model.files(modelDir(model))) {
+            for (LandModel.Month m : model.read(f, GLOBE)) {
+                if (gf == null) {
+                    gf = new GainFactors(m.grid(), GRID, masksOn(m.grid()), masksOn(GRID), chain, ewh, s.radius(), NMAX);
+                }
+                gf.add(ModelStorage.midMonth(m.month()), m.components().tws());
+            }
+        }
+        return gf.result(RawCorrectedSeries.REF);
+    }
+
+    @Test
+    void gainFactorsFromGldas() throws IOException {
+        assumeTrue(Files.exists(NATURAL_EARTH) && Files.exists(HYDROBASINS) && Files.isDirectory(DDK_DIR)
+                && Files.isDirectory(GLDAS), "немає меж, DDK або GLDAS");
+        FilterChain chain = FilterChain.ddk(DdkFilter.Level.DDK3, DDK_DIR);
+        Map<LandModel, GainFactors.Result> res = new LinkedHashMap<>();
+        for (LandModel m : LandModel.values()) {
+            if (m.isGlobal()) {
+                long t0 = System.nanoTime();
+                res.put(m, gain(m, chain));
+                System.out.printf(Locale.ROOT, "%s: %.1f с%n", m, (System.nanoTime() - t0) * 1e-9);
+            }
+        }
+        // Середнє за моделями k для кожного регіону і клітинки.
+        List<String> regions = new ArrayList<>(res.values().iterator().next().regionGain().keySet());
+        double[][] cellMean = new double[GRID.nlat()][GRID.nlon()];
+        for (GainFactors.Result r : res.values()) {
+            for (int i = 0; i < GRID.nlat(); i++) {
+                for (int j = 0; j < GRID.nlon(); j++) {
+                    cellMean[i][j] += r.cellGain()[i][j] / res.size();
+                }
+            }
+        }
+        Files.createDirectories(OUT);
+        try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(OUT.resolve("gain_" + chain.name() + ".txt"),
+                StandardCharsets.UTF_8))) {
+            w.printf(Locale.ROOT, "# Коефіцієнти підсилення k = Σxy/Σx² за TWS GLDAS-2.1, фільтр %s, n ≤ %d, "
+                    + "аномалії відносно %.1f-%.3f%n", chain.name(), NMAX, RawCorrectedSeries.REF.startYear(),
+                    RawCorrectedSeries.REF.endYear());
+            w.print("# регіон");
+            res.keySet().forEach(m -> w.print(" " + m));
+            w.println(" середнє розкид");
+            for (String reg : regions) {
+                double[] k = res.values().stream().mapToDouble(r -> r.regionGain().get(reg)).toArray();
+                double mean = java.util.Arrays.stream(k).average().orElseThrow();
+                double spread = java.util.Arrays.stream(k).max().orElseThrow() - java.util.Arrays.stream(k).min().orElseThrow();
+                w.printf(Locale.ROOT, "%-24s", reg);
+                for (double v : k) {
+                    w.printf(Locale.ROOT, " %6.3f", v);
+                }
+                w.printf(Locale.ROOT, " %6.3f %6.3f%n", mean, spread);
+                System.out.printf(Locale.ROOT, "k %-24s %s середнє %.3f%n", reg, java.util.Arrays.toString(k), mean);
+            }
+        }
+        for (Map.Entry<LandModel, GainFactors.Result> e : res.entrySet()) {
+            NetcdfGridWriter.write(OUT.resolve("gain_" + chain.name() + "_" + e.getKey() + ".nc"),
+                    GridSeries.ofField("gain", "1", "коефіцієнт підсилення k за " + e.getKey(), GRID,
+                            e.getValue().cellGain()), "Коефіцієнт підсилення " + chain.name(), "GLDAS-2.1 " + e.getKey());
+        }
+        NetcdfGridWriter.write(OUT.resolve("gain_" + chain.name() + "_GLDAS.nc"),
+                GridSeries.ofField("gain", "1", "середній за Noah, CLSM, VIC коефіцієнт підсилення k", GRID, cellMean),
+                "Коефіцієнт підсилення " + chain.name(), "GLDAS-2.1 Noah, CLSM, VIC");
+        for (GainFactors.Result r : res.values()) {
+            double k = r.regionGain().get(StudyRegions.UKRAINE);
+            assertTrue(k > 1.0 && k < 2.0, "k України = " + k);
+        }
+    }
 }
