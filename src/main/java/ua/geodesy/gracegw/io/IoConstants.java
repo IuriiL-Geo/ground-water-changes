@@ -135,4 +135,40 @@ final class IoConstants {
 
     /** Кінець описів полів у заголовку .dbf. */
     static final byte DBF_HEADER_TERMINATOR = 0x0D;
+
+    // ---- Еліпсоїди і проєкції (свердловини EUGM, GLHYMPS 2.0) ----
+
+    /** Еліпсоїд GRS 80: a, м, і 1/f (IOGP, 2019, GN 7-2, приклад розд. 3.3.2; EPSG:7019). */
+    static final double GRS80_A = 6_378_137.0;
+    static final double GRS80_INV_F = 298.257222101;
+
+    /** Еліпсоїд WGS 84: a, м, і 1/f (EPSG:7030); у ньому задано проєкцію GLHYMPS 2.0 (файл GLHYMPS.prj). */
+    static final double WGS84_A = 6_378_137.0;
+    static final double WGS84_INV_F = 298.257223563;
+
+    /**
+     * Параметри ETRS89 / LAEA Europe (EPSG:3035), у якій подано координати EUGM (стовпці xutm, yutm):
+     * широта і довгота початку, градуси, хибні східна і північна координати, м (IOGP, 2019, GN 7-2, с. 79).
+     */
+    static final double ETRS_LAEA_LAT0_DEG = 52.0;
+    static final double ETRS_LAEA_LON0_DEG = 10.0;
+    static final double ETRS_LAEA_FALSE_EASTING = 4_321_000.0;
+    static final double ETRS_LAEA_FALSE_NORTHING = 3_210_000.0;
+
+    // ---- EUGM (Gomez et al., 2026; README.md набору) ----
+
+    /** Назви стовпців метаданих пунктів EUGM_mp.csv. */
+    static final String EUGM_ID = "id_mp";
+    static final String EUGM_X = "xutm";
+    static final String EUGM_Y = "yutm";
+    static final String EUGM_ELEVATION = "elevation";
+    static final String EUGM_PROVIDER = "relatedParty";
+    static final String EUGM_DEPTH = "depth";
+    static final String EUGM_AQUIFER = "RelatedAquifer";
+    static final String EUGM_AQUIFER_MEDIA = "AquiferMediaType";
+    static final String EUGM_AQUIFER_TYPE = "AquiferType";
+
+    /** Стовпці рядів EUGM_gwl.csv: час (перший день місяця) і рівень після вилучення викидів, м н. р. м. */
+    static final String EUGM_TIME = "TimeInstant";
+    static final String EUGM_VALUE = "Value";
 }
