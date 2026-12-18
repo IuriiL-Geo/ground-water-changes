@@ -41,4 +41,22 @@ public final class FilterConstants {
      * (Swenson &amp; Wahr, 2006 [перевірити значення m₀]).
      */
     public static final int DESTRIPE_START_ORDER = 5;
+
+    /** Мітка порядку байтів у форматі BIN R. Rietbroek: символи «BI» як uint16 у малому кінці (read_BIN.m). */
+    public static final int BIN_ENDIAN_MARK = 18754;
+
+    /** Довжина решти рядка версії після «BI» (наприклад, «NV2.1 »), байт. */
+    public static final int BIN_VERSION_LENGTH = 6;
+
+    /** Довжина поля типу матриці (наприклад, «BDFULLV0»), байт. */
+    public static final int BIN_TYPE_LENGTH = 8;
+
+    /** Довжина опису матриці, байт. */
+    public static final int BIN_DESCRIPTION_LENGTH = 80;
+
+    /** Довжина рядка readme у версіях &gt; 2.1, байт. */
+    public static final int BIN_README_LENGTH = 80;
+
+    /** Довжина мітки метаданих і опису елемента сторони матриці, байт. */
+    public static final int BIN_LABEL_LENGTH = 24;
 }
