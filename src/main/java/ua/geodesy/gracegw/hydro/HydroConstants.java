@@ -76,4 +76,30 @@ public final class HydroConstants {
 
     /** Кількість календарних місяців. */
     static final int MONTHS_PER_YEAR = 12;
+
+    // ---- Свердловини (EUGM) і питома водовіддача ----
+
+    /**
+     * Найбільша глибина свердловини, м: глибші пункти частіше відкривають напірні горизонти, рівень яких
+     * не відповідає зміні запасів безнапірного горизонту (рішення — docs/decisions.md).
+     */
+    public static final double WELL_MAX_DEPTH_M = 50.0;
+
+    /** Найменша кількість місяців ряду з початку ери GRACE ({@link #GRACE_FIRST_MONTH}). */
+    public static final int WELL_MIN_MONTHS = 120;
+
+    /**
+     * Найменша частка місяців опорного періоду з вимірами, щоб аномалії відраховувати від нього; інакше —
+     * від середнього всього ряду (з позначкою).
+     */
+    public static final double WELL_MIN_REFERENCE_FRACTION = 0.7;
+
+    /** Найбільше запізнення, місяців, у взаємній кореляції GWSA і рівнів свердловин. */
+    public static final int WELL_MAX_LAG_MONTHS = 12;
+
+    /** Перший місяць місячних розв'язків GRACE (квітень 2002 р.). */
+    public static final java.time.YearMonth GRACE_FIRST_MONTH = java.time.YearMonth.of(2002, 4);
+
+    /** Відсотки → частки (таблиця Johnson, 1967, подає водовіддачу у відсотках). */
+    static final double PERCENT = 100.0;
 }
