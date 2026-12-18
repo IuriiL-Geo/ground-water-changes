@@ -55,4 +55,12 @@ final class IoConstants {
     /** Каталог сирих даних (лише читання, CLAUDE.md): записувати туди заборонено. */
     static final String RAW_DATA_PARENT = "data";
     static final String RAW_DATA_DIR = "raw";
+
+    // ---- Текстові часові ряди ----
+
+    /** Формат десяткового року: 6 знаків після коми — роздільність 10⁻⁶ року ≈ 32 с. */
+    static final String TS_DECIMAL_YEAR_FORMAT = "%.6f";
+
+    /** Формат значень (мм EWH): 3 знаки — 1 мкм, значно менше за похибку GRACE (~10 мм). */
+    static final String TS_VALUE_FORMAT = "%.3f";
 }
