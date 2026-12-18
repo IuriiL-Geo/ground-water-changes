@@ -101,6 +101,28 @@ class ModelStorageTest {
     }
 
     @Test
+    void builderReportsKnownMonths() {
+        ModelStorage.Builder b = ModelStorage.builder(LandModel.NOAH, masks());
+        double[][] f = field(1, 1);
+        b.add(YearMonth.of(2019, 4), new LandModel.Components(f, f, f, f));
+        assertTrue(b.contains(YearMonth.of(2019, 4)));
+        assertTrue(!b.contains(YearMonth.of(2019, 5)));
+    }
+
+    @Test
+    void era5FileNamesWithMonthsAreAccepted() throws java.io.IOException {
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("era5");
+        for (String n : List.of("era5land_monthly_2019.nc", "era5land_monthly_2019_04.nc",
+                "era5land_monthly_2026_01-02-03.nc", "SOURCE.txt", "other_2019.nc")) {
+            java.nio.file.Files.createFile(dir.resolve(n));
+        }
+        List<String> names = LandModel.ERA5LAND.files(dir).stream().map(p -> p.getFileName().toString()).toList();
+        // Повний рік іде перед частковим файлом того самого року: його місяці читаються першими.
+        assertEquals(List.of("era5land_monthly_2019.nc", "era5land_monthly_2019_04.nc",
+                "era5land_monthly_2026_01-02-03.nc"), names);
+    }
+
+    @Test
     void errors() {
         ModelStorage.Builder b = ModelStorage.builder(LandModel.NOAH, masks());
         double[][] f = field(1, 1);

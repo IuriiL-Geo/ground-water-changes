@@ -75,6 +75,11 @@ public final class ModelStorage {
             return this;
         }
 
+        /** Чи є вже такий місяць. */
+        public boolean contains(YearMonth month) {
+            return rows.containsKey(month);
+        }
+
         public ModelStorage build() {
             List<YearMonth> ms = new ArrayList<>(rows.keySet());
             double[] t = new double[ms.size()];
@@ -99,7 +104,9 @@ public final class ModelStorage {
 
     /**
      * Читає всі файли моделі з каталогу й осереднює по масках. Маски будуються один раз на сітці першого
-     * файлу (у межах {@code region}); сітки решти файлів мають бути такими самими.
+     * файлу (у межах {@code region}); сітки решти файлів мають бути такими самими. Місяць, що вже прочитано
+     * з попереднього файлу (річний файл ERA5-Land і пробний запит одного місяця того самого року),
+     * пропускається: файли йдуть за іменем, тож береться річний.
      */
     public static ModelStorage read(LandModel model, Path dir, NetcdfGridReader.Region region,
             Function<GeographicGrid, Map<String, RegionMask>> maskFactory) throws IOException {
@@ -118,7 +125,9 @@ public final class ModelStorage {
                         || m.grid().latitude(0) != grid.latitude(0) || m.grid().longitude(0) != grid.longitude(0)) {
                     throw new IOException("Сітка файлу відрізняється від першого: " + f);
                 }
-                b.add(m.month(), m.components());
+                if (!b.contains(m.month())) {
+                    b.add(m.month(), m.components());
+                }
             }
         }
         return b.build();

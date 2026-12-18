@@ -21,11 +21,11 @@ import ua.geodesy.gracegw.sh.GeographicGrid;
  * Моделі суші для віднімання ґрунтової вологи (SM), снігу (SWE) і води на рослинах (CWS) від TWSA GRACE.
  * Усі складники — шар води в мм.
  * <ul>
- *   <li>GLDAS-2.1 Noah, 1°, щомісяця (Rodell et al., 2004; GLDAS-2 README, розд. 3.3, 3.5): чотири шари
+ *   <li>GLDAS-2.1 Noah, 1°, щомісяця (Rodell et al., 2004; Rui, Beaudoing, 2025, README GLDAS-2, розд. 3.3, 3.5): чотири шари
  *       0–10, 10–40, 40–100, 100–200 см, кг/м²; TWS = SM + SWE + CWS.</li>
  *   <li>GLDAS-2.1 CLSM (Catchment): шарів немає; профільна волога містить неглибокі ґрунтові води, тож SM —
  *       волога кореневої зони 0–100 см (SoilMoist_RZ_inst), а TWS — змінна моделі TWS_inst, що включає
- *       ґрунтові води: GWS = TWS − RZ − SWE − CanopInt (GLDAS-2 README, розд. 3.5, п. 4).</li>
+ *       ґрунтові води: GWS = TWS − RZ − SWE − CanopInt (Rui, Beaudoing, 2025, README GLDAS-2, розд. 3.5, п. 4).</li>
  *   <li>GLDAS-2.1 VIC: три шари (у файлах 2.1 — 0–30 см і два глибші змінної товщини; README наводить
  *       0–10 см), кг/м²; TWS = SM + SWE + CWS.</li>
  *   <li>ERA5-Land, місячні середні (Muñoz-Sabater et al., 2021): об'ємна волога 4 шарів × товщина шару,
@@ -42,7 +42,7 @@ public enum LandModel {
     VIC("GLDAS_VIC10_M.A*.nc4",
             List.of(kg("SoilMoi0_30cm_inst"), kg("SoilMoi_depth2_inst"), kg("SoilMoi_depth3_inst")),
             kg("SWE_inst"), kg("CanopInt_inst"), null),
-    ERA5LAND("era5land_monthly_[0-9][0-9][0-9][0-9].nc",
+    ERA5LAND("era5land_monthly_[0-9][0-9][0-9][0-9]{.nc,_*.nc}",
             List.of(layer("swvl1", 0), layer("swvl2", 1), layer("swvl3", 2), layer("swvl4", 3)),
             new Term("sd", MILLIMETRES_PER_METRE), new Term("src", MILLIMETRES_PER_METRE), null);
 
