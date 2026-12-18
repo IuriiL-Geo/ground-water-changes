@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Межі для масок модуля hydro.
+#   Natural Earth 1:10m, admin-0, варіант «з погляду України» (point of view UKR): державний кордон України
+#       у міжнародно визнаних межах. Суспільне надбання (public domain), https://www.naturalearthdata.com.
+#   HydroBASINS v1c, Європа, рівень 08 (Lehner & Grill, 2013): полігони суббасейнів з атрибутами
+#       HYBAS_ID і NEXT_DOWN (граф стоку). Ліцензія HydroSHEDS: безкоштовно з посиланням на джерело,
+#       https://www.hydrosheds.org/products/hydrobasins.
+# Архіви зберігаються як є; розпаковуються в окремі нові каталоги. Наявні файли не перезаписуються.
+#
+# Використання (з кореня репозиторію): scripts/download/boundaries.sh
+set -euo pipefail
+
+NE_URL="https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries_ukr.zip"
+NE_DIR="data/raw/boundaries"
+HB_URL="https://data.hydrosheds.org/file/hydrobasins/standard/hybas_eu_lev08_v1c.zip"
+HB_DIR="data/raw/hydrobasins"
+
+get() {   # $1 — URL, $2 — каталог
+    local f
+    f="$2/$(basename "$1")"
+    mkdir -p "$2"
+    if [ -e "${f}" ]; then
+        echo "$(basename "${f}") вже є"
+    else
+        echo "$(basename "${f}")"
+        curl -s --fail -L -o "${f}.part" "$1"
+        mv "${f}.part" "${f}"
+    fi
+    # Перевірка: ZIP-архів, а не HTML-сторінка з помилкою.
+    file "${f}" | grep -q "Zip archive" || { echo "Не ZIP: ${f}" >&2; exit 1; }
+    # Розпакування без символьних посилань і шляхів за межами каталогу (zipfile Python).
+    local out="${f%.zip}"
+    if [ ! -d "${out}" ]; then
+        python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "${f}" "${out}"
+    fi
+}
+
+get "${NE_URL}" "${NE_DIR}"
+get "${HB_URL}" "${HB_DIR}"
+for d in "${NE_DIR}" "${HB_DIR}"; do
+    [ -e "${d}/SOURCE.txt" ] || printf '%s\nзавантажено %s\n' \
+        "$( [ "${d}" = "${NE_DIR}" ] && echo "${NE_URL}" || echo "${HB_URL}")" "$(date +%Y-%m-%d)" > "${d}/SOURCE.txt"
+done
+find "${NE_DIR}" "${HB_DIR}" -name "*.shp" -exec file {} \;
