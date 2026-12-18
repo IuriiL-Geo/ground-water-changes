@@ -12,9 +12,10 @@ trap 'rm -rf "${TMP}"' EXIT
 gmt begin "${OUT}" png E300
     gmt set PS_CHAR_ENCODING ISO-8859-5 MAP_DEGREE_SYMBOL none FONT_ANNOT_PRIMARY 8p,Helvetica \
         FONT_LABEL 9p,Helvetica MAP_FRAME_TYPE plain COLOR_NAN white
-    gmt makecpt -Cgray -T0/1/0.1 -I -H > "${TMP}/m.cpt"
+    # Частка 0 (і похибки округлення трохи нижче 0) — колір фону B = white; будь-яка ненульова частка — сіра.
+    gmt makecpt -Cgray -T0/1/0.1 -I -H | sed '1s/^0\t/1e-6\t/' > "${TMP}/m.cpt"
     gmt basemap -R17/41.5/43.5/57.5 -JL29/50/45/55/16c -Baf -BWSne
-    gmt grdimage "${IN}/ukraine.nc" -C"${TMP}/m.cpt" -Q
+    gmt grdimage "${IN}/ukraine.nc" -C"${TMP}/m.cpt" -Q -nn  # -nn: без бікубічного «дзвону» на межах клітинок
     gmt coast -W0.3p,gray40 -N1/0.4p,gray50 -Di
     i=0
     for b in dnipro pivdennyi_buh dnister siverskyi_donets zakhidnyi_buh tysa; do

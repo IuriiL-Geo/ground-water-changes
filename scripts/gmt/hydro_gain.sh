@@ -19,7 +19,7 @@ gmt begin "${OUT}" png E300
         for m in NOAH CLSM VIC GLDAS; do
             case $m in GLDAS) t="середнє трьох моделей";; *) t="$m";; esac
             gmt subplot set $k
-            gmt grdimage "${IN}/gain_DDK3_${m}.nc" -C"${TMP}/k.cpt" -Q
+            gmt grdimage "${IN}/gain_DDK3_${m}.nc" -C"${TMP}/k.cpt" -Q -nn
             gmt coast -W0.25p,gray30 -N1/0.3p,gray40 -Di -Baf -BWSne+t"$(u "$t")"
             gmt grdcontour "${IN}/masks/ukraine.nc" -C+0.5 -W0.8p,black
             k=$((k + 1))
