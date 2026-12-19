@@ -24,7 +24,8 @@ class StudyRegionsTest {
 
     @Test
     void selectionUsesOnlyIsoCodeNotCountryAttribute() {
-        // UA-43 має в Natural Earth admin-1 атрибут країни RUS (де-факто подання); вибір за кодом ISO 3166-2
+        // UA-43 (тимчасово окупована АР Крим) має в Natural Earth admin-1 атрибут країни RUS, що не відповідає
+        // міжнародно-правовому статусу території; вибір за кодом ISO 3166-2
         // все одно повертає його, бо атрибут країни не використовується.
         List<Polygon> p = StudyRegions.select(SAMPLE, List.of("UA-05", "UA-43"));
         assertEquals(2, p.size());
