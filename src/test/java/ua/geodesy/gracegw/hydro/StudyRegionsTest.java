@@ -43,6 +43,13 @@ class StudyRegionsTest {
     }
 
     @Test
+    void isoCodesAreFullCodesOfContainingOblast() {
+        List<ShapeRecord> recs = List.of(record(1, "UA-43", "RUS"), record(3, "PL-LU", "POL"));
+        double[][] pts = {{1.5, 0.5}, {3.5, 0.5}, {7.5, 0.5}};
+        assertEquals(java.util.Arrays.asList("UA-43", "PL-LU", null), StudyRegions.isoCodes(recs, pts));
+    }
+
+    @Test
     void missingCodeIsAnError() {
         assertThrows(IllegalArgumentException.class, () -> StudyRegions.select(SAMPLE, List.of("UA-05", "UA-99")));
     }

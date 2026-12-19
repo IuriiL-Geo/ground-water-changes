@@ -113,21 +113,21 @@ public final class StudyRegions {
     }
 
     /**
-     * Коди країн (ISO 3166-1 alpha-2) точок за областями Natural Earth admin-1: префікс коду ISO 3166-2 області,
-     * що містить точку ({@code UA-43} → {@code UA}). Атрибут країни admin-1 не використовується (див.
-     * {@link #NE_ISO_3166_2}), тож АР Крим і м. Севастополь належать Україні. Точка поза всіма областями
-     * (у морі, на острові без полігона) — null.
+     * Коди ISO 3166-2 областей Natural Earth admin-1, що містять точки (наприклад {@code UA-43}). Атрибут
+     * країни admin-1 не використовується (див. {@link #NE_ISO_3166_2}): АР Крим і м. Севастополь — тимчасово
+     * окуповані Російською Федерацією території України — мають коди UA-43 і UA-40. Точка поза всіма
+     * областями (у морі, на острові без полігона) — null.
      *
      * @param points точки {довгота, широта}, градуси
      */
-    static List<String> countryCodes(List<ShapefileReader.ShapeRecord> records, double[][] points) {
+    static List<String> isoCodes(List<ShapefileReader.ShapeRecord> records, double[][] points) {
         List<Polygon> poly = new ArrayList<>();
         List<String> code = new ArrayList<>();
         for (ShapefileReader.ShapeRecord r : records) {
             Object iso = r.attributes().get(NE_ISO_3166_2);
             if (iso != null && !r.parts().isEmpty()) {
                 poly.add(Polygon.of(r.parts()));
-                code.add(country(iso.toString()));
+                code.add(iso.toString().trim());
             }
         }
         List<String> out = new ArrayList<>();
@@ -144,18 +144,25 @@ public final class StudyRegions {
     }
 
     /** Те саме з файлу admin-1 (читаються лише записи, рамки яких містять точки). */
-    public static List<String> countryCodes(Path admin1Shp, double[][] points) throws IOException {
+    public static List<String> isoCodes(Path admin1Shp, double[][] points) throws IOException {
         List<List<ShapefileReader.ShapeRecord>> containing = ShapefileReader.readContaining(admin1Shp, points);
         List<String> out = new ArrayList<>();
         for (int i = 0; i < points.length; i++) {
-            List<String> c = countryCodes(containing.get(i), new double[][] {points[i]});
-            out.add(c.get(0));
+            out.add(isoCodes(containing.get(i), new double[][] {points[i]}).get(0));
         }
         return out;
     }
 
-    /** Код країни з коду ISO 3166-2: частина до дефіса. */
-    private static String country(String iso3166_2) {
+    /** Коди країн (ISO 3166-1 alpha-2) точок: префікс коду ISO 3166-2 ({@link #isoCodes}); поза областями — null. */
+    static List<String> countryCodes(List<ShapefileReader.ShapeRecord> records, double[][] points) {
+        return isoCodes(records, points).stream().map(StudyRegions::country).toList();
+    }
+
+    /** Код країни з коду ISO 3166-2 (частина до дефіса); null — null. */
+    public static String country(String iso3166_2) {
+        if (iso3166_2 == null) {
+            return null;
+        }
         String s = iso3166_2.trim();
         int dash = s.indexOf('-');
         return dash > 0 ? s.substring(0, dash) : s;

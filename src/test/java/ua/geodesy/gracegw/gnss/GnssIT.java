@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -134,15 +135,17 @@ class GnssIT {
                 inBox.add(h);
             }
         }
-        List<String> country = StudyRegions.countryCodes(ADMIN1,
+        List<String> iso = StudyRegions.isoCodes(ADMIN1,
                 inBox.stream().map(h -> new double[] {h.longitude(), h.latitude()}).toArray(double[][]::new));
         int excluded = 0;
+        Map<String, String> limited = new LinkedHashMap<>();
         for (int i = 0; i < inBox.size(); i++) {
             NglReader.Station h = inBox.get(i);
             Path f = ngl.resolve("tenv3").resolve(h.site() + ".tenv3");
-            if (country.get(i) != null && GnssConstants.EXCLUDED_COUNTRIES.contains(country.get(i))) {
+            String country = StudyRegions.country(iso.get(i));
+            if (country != null && GnssConstants.EXCLUDED_COUNTRIES.contains(country)) {
                 excluded++;
-                rejected.put(h.site(), "країна " + country.get(i) + ": дані не використовуються (GnssConstants.EXCLUDED_COUNTRIES)");
+                rejected.put(h.site(), "країна " + country + ": дані не використовуються (GnssConstants.EXCLUDED_COUNTRIES)");
                 continue;
             }
             NglReader.Tenv3 s = NglReader.readTenv3(f);
@@ -150,14 +153,31 @@ class GnssIT {
             while (from < s.mjd().length && s.mjd()[from] < MJD_OF_FIRST) {
                 from++;
             }
-            int days = s.mjd().length - from;
+            // Тимчасово окупована територія України: лише спостереження до початку окупації.
+            int to = s.mjd().length;
+            Optional<LocalDate> until = OccupiedTerritories.dataUntil(h.site(), iso.get(i));
+            if (GnssConstants.INTERNATIONAL_SOURCE.containsKey(h.site())) {
+                limited.put(h.site(), iso.get(i) + ": тимчасово окупована територія; дані використано повністю ("
+                        + GnssConstants.INTERNATIONAL_SOURCE.get(h.site()) + ")");
+            }
+            if (until.isPresent()) {
+                double mjdUntil = ChronoUnit.DAYS.between(LocalDate.of(1858, 11, 17), until.get());
+                int cut = from;
+                while (cut < to && s.mjd()[cut] < mjdUntil) {
+                    cut++;
+                }
+                limited.put(h.site(), String.format(Locale.ROOT, "%s: дані до %s (тимчасово окупована територія, джерело не"
+                        + " підтверджено; вилучено %d діб)", iso.get(i), until.get(), to - cut));
+                to = cut;
+            }
+            int days = to - from;
             if (days < GnssConstants.MIN_YEARS * HarmonicFit.DAYS_PER_YEAR * 0.5) {
                 rejected.put(h.site(), "мало діб після 2002 р.: " + days);
                 continue;
             }
-            double[] mjd = Arrays.copyOfRange(s.mjd(), from, s.mjd().length);
-            double[] up = Arrays.copyOfRange(s.upMetres(), from, s.mjd().length);
-            double[] sig = Arrays.copyOfRange(s.sigmaUpMetres(), from, s.mjd().length);
+            double[] mjd = Arrays.copyOfRange(s.mjd(), from, to);
+            double[] up = Arrays.copyOfRange(s.upMetres(), from, to);
+            double[] sig = Arrays.copyOfRange(s.sigmaUpMetres(), from, to);
             List<LocalDate> st = steps.getOrDefault(h.site(), List.of()).stream().map(NglReader.Step::date).toList();
             StationSeries.Cleaned c;
             try {
@@ -174,6 +194,7 @@ class GnssIT {
         System.out.printf(Locale.ROOT, "NGL %s: очищено %d станцій, відкинуто %d, не використано станцій країн %s: %d%n",
                 ngl.getFileName(), stations.size(), rejected.size(), GnssConstants.EXCLUDED_COUNTRIES, excluded);
         assertTrue(excluded > 0, "станції країн-винятків мали бути в рамці");
+        limited.forEach((k, v) -> System.out.println("Окупована територія: " + k + " " + v));
 
         double[] lat = stations.stream().mapToDouble(Station::lat).toArray();
         double[] lon = stations.stream().mapToDouble(Station::lon).toArray();
@@ -329,7 +350,7 @@ class GnssIT {
         assertTrue(used.size() >= 20, "замало станцій: " + used.size());
 
         String key = "GRACE_" + main + "_MEAN";
-        writeStations(ngl, stations, used, rejected);
+        writeStations(ngl, stations, used, rejected, limited);
         writeSeries(axis, tAxis, used, series);
         Map<String, Double> giaUp = giaUp(used);
         writeSummary(used, metrics, key, giaUp);
@@ -415,8 +436,8 @@ class GnssIT {
         return "-";
     }
 
-    static void writeStations(Path ngl, List<Station> all, List<Station> used, Map<String, String> rejected)
-            throws IOException {
+    static void writeStations(Path ngl, List<Station> all, List<Station> used, Map<String, String> rejected,
+            Map<String, String> limited) throws IOException {
         try (PrintWriter w = writer("stations.txt")) {
             w.printf("# Станції NGL (%s), рамка %.0f–%.0f° пн. ш., %.0f–%.0f° сх. д.; добові розв'язки з %s%n",
                     ngl.getFileName(), LAT_S, LAT_N, LON_W, LON_E, FIRST_DAY);
@@ -426,6 +447,8 @@ class GnssIT {
                         s.ukraine() ? 1 : 0, s.basin(), s.days(), s.c().stepEpochs().length, s.c().outliers(),
                         s.c().fit().trend(), s.c().fit().annual().amplitude(), used.contains(s) ? 1 : 0);
             }
+            w.println("# Тимчасово окуповані території України (OccupiedTerritories):");
+            limited.forEach((k, v) -> w.printf("# %s %s%n", k, v));
             w.println("# Відкинуті:");
             rejected.forEach((k, v) -> w.printf("# %s %s%n", k, v));
         }
