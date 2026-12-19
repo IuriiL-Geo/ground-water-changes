@@ -2,6 +2,7 @@ package ua.geodesy.gracegw.io;
 
 import static ua.geodesy.gracegw.io.IoConstants.CF_STANDARD_CALENDARS;
 import static ua.geodesy.gracegw.io.IoConstants.COORDINATE_STEP_TOLERANCE;
+import static ua.geodesy.gracegw.io.IoConstants.FLOAT_ULP_TOLERANCE;
 import static ua.geodesy.gracegw.io.IoConstants.MM_PER_UNIT;
 
 import java.io.IOException;
@@ -262,8 +263,15 @@ public final class NetcdfGridReader {
             }
             double d = (c[c.length - 1] - c[0]) / (c.length - 1);
             double raw = Math.abs(d);
+            // Для осей float32 (напр. ICE-6G_D, крок 0,2°) похибка округлення значення може перевищити
+            // відносний допуск кроку: допуск не менший за FLOAT_ULP_TOLERANCE одиниць останнього розряду.
+            boolean single = v.getDataType() == DataType.FLOAT;
             for (int i = 0; i < c.length; i++) {
-                if (Math.abs(c[i] - (c[0] + i * d)) > COORDINATE_STEP_TOLERANCE * raw) {
+                double tol = COORDINATE_STEP_TOLERANCE * raw;
+                if (single) {
+                    tol = Math.max(tol, FLOAT_ULP_TOLERANCE * Math.ulp((float) Math.abs(c[i])));
+                }
+                if (Math.abs(c[i] - (c[0] + i * d)) > tol) {
                     throw new IOException(file + ": вісь " + v.getShortName() + " нерівномірна біля індексу " + i);
                 }
             }

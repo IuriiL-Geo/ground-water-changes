@@ -213,6 +213,53 @@ class NetcdfGridReaderTest {
         assertEquals(LocalDateTime.of(2004, 2, 15, 12, 0), s.time()[1]);
     }
 
+    /**
+     * Як drad.12mgrid_512.nc ICE-6G_D: осі float32 з кроком 0,2° (широти 89,9…−89,9, довготи 0…359,8).
+     * Похибка округлення float біля 256° (≈ 1,5·10⁻⁵) більша за відносний допуск кроку, але вісь рівномірна.
+     */
+    @Test
+    void float32AxesWithRoundingAreAccepted() throws Exception {
+        int nlat = 900;
+        int nlon = 1800;
+        float[] lat = new float[nlat];
+        for (int i = 0; i < nlat; i++) {
+            lat[i] = (float) (89.9 - 0.2 * i);
+        }
+        float[] lon = new float[nlon];
+        for (int j = 0; j < nlon; j++) {
+            lon[j] = (float) (0.2 * j);
+        }
+        float[][] v = new float[nlat][nlon];
+        for (int i = 0; i < nlat; i++) {
+            for (int j = 0; j < nlon; j++) {
+                v[i][j] = (float) (0.1 * lat[i] + 0.01 * lon[j]);
+            }
+        }
+        Path p = dir.resolve("drad.nc");
+        NetcdfFormatWriter.Builder b = NetcdfFormatWriter.createNewNetcdf3(p.toString());
+        b.addDimension("Lon", nlon);
+        b.addDimension("Lat", nlat);
+        b.addVariable("Lon", DataType.FLOAT, "Lon").addAttribute(new Attribute("units", "degrees_east"));
+        b.addVariable("Lat", DataType.FLOAT, "Lat").addAttribute(new Attribute("units", "degrees_north"));
+        b.addVariable("Drad_250", DataType.FLOAT, "Lat Lon").addAttribute(new Attribute("units", "mm/yr"));
+        try (NetcdfFormatWriter w = b.build()) {
+            w.write("Lon", Array.makeFromJavaArray(lon));
+            w.write("Lat", Array.makeFromJavaArray(lat));
+            w.write("Drad_250", Array.makeFromJavaArray(v));
+        }
+        GridSeries s = NetcdfGridReader.read(p, "Drad_250", new Region(42, 59, 15, 43));
+        GeographicGrid g = s.grid();
+        assertEquals(0.2, g.longitude(1) - g.longitude(0), 1e-9);
+        for (int i = 0; i < g.nlat(); i += 17) {
+            for (int j = 0; j < g.nlon(); j += 23) {
+                assertEquals(0.1 * g.latitude(i) + 0.01 * g.longitude(j), s.values()[0][i][j], 1e-4);
+            }
+        }
+        // Довготи понад 256° (там, де похибка float більша за допуск кроку).
+        GridSeries w = NetcdfGridReader.read(p, "Drad_250", new Region(42, 59, 250, 270));
+        assertEquals(0.01 * w.grid().longitude(0), w.values()[0][0][0] - 0.1 * w.grid().latitude(0), 1e-4);
+    }
+
     @Test
     void emptyRegionIsAnError() throws Exception {
         Path p = masconLike("m.nc", 5, false, "cm");

@@ -36,6 +36,8 @@ import ua.geodesy.gracegw.io.DecimalYear;
 import ua.geodesy.gracegw.io.GsmCatalog;
 import ua.geodesy.gracegw.io.GsmFile;
 import ua.geodesy.gracegw.io.GsmFileName;
+import ua.geodesy.gracegw.io.GridSeries;
+import ua.geodesy.gracegw.sh.GeographicGrid;
 import ua.geodesy.gracegw.io.GsmReader;
 import ua.geodesy.gracegw.io.NetcdfGridReader;
 import ua.geodesy.gracegw.io.NglReader;
@@ -63,6 +65,12 @@ class GnssIT {
             "boundaries/ne_10m_admin_0_countries_ukr/ne_10m_admin_0_countries_ukr.shp");
     static final Path HYDROBASINS = RAW.resolve("hydrobasins/hybas_eu_lev08_v1c/hybas_eu_lev08_v1c.shp");
     static final Path OUT = Path.of("data/processed/gnss");
+    /**
+     * Сучасна швидкість вертикального зміщення GIA за ICE-6G_D (VM5a), мм/рік, сітка 0,2° (Peltier et al., 2018;
+     * scripts/download/gia_drad.sh): для порівняння трендів ГНСС (містять GIA) з прогнозом GRACE (без GIA).
+     */
+    static final Path GIA_UP = RAW.resolve("gia/drad.12mgrid_512.nc");
+    static final String GIA_UP_VARIABLE = "Drad_250";
 
     /** Рамка області обчислень, як у модулі hydro: 43–58° пн. ш., 16–42° сх. д. */
     static final double LAT_S = 43;
@@ -186,23 +194,9 @@ class GnssIT {
         }
         String main = chains.get(0).name();
         // Той самий прогноз у системі CF — для порівняння.
-        List<double[][]> cmByCentre = new ArrayList<>();
-        for (CorrectedSeries.Series s : centres.values()) {
-            double[] w = LoadPrediction.weights(love, s.radius(), chains.get(0).degreeWeights(s.radius(), NMAX), NMAX,
-                    LoveNumbers.Frame.CF);
-            double[][] v = nanMatrix(stations.size(), axis.size());
-            for (CorrectedSeries.Month m : s.months()) {
-                int k = axis.indexOf(m.month());
-                if (k >= 0) {
-                    double[] u = LoadPrediction.at(chains.get(0).apply(m.anomalies()), w, lat, lon);
-                    for (int i = 0; i < u.length; i++) {
-                        v[i][k] = u[i];
-                    }
-                }
-            }
-            cmByCentre.add(v);
-        }
-        double[][] graceCm = meanOf(cmByCentre);
+        double[][] graceCm = predictionMean(centres, chains.get(0), love, LoveNumbers.Frame.CF, false, axis, lat, lon);
+        // Прогноз у типовій системі без степеня 1: внесок степеня 1 (TN-13 і система відліку) у тренд.
+        double[][] graceNo1 = predictionMean(centres, chains.get(0), love, FRAME, true, axis, lat, lon);
 
         // ---- 3. GAC: синтез до n = 180 без фільтра; кілька файлів на місяць — середнє ----
         double[][] gac = nanMatrix(stations.size(), axis.size());
@@ -303,6 +297,7 @@ class GnssIT {
                 gcm[k] = g[k] - gacCm[i][k];
             }
             mm.put("GRACE_" + main + "_MEAN_CF", Comparison.compare(axis, tAxis, gcm, graceCm[i], T_REF));
+            mm.put("GRACE_" + main + "_MEAN_NO1", Comparison.compare(axis, tAxis, gc, graceNo1[i], T_REF));
             mm.put("GAC", Comparison.compare(axis, tAxis, g, gac[i], T_REF));
             mm.put("GAC_CF", Comparison.compare(axis, tAxis, g, gacCm[i], T_REF));
             used.add(st);
@@ -318,9 +313,10 @@ class GnssIT {
         String key = "GRACE_" + main + "_MEAN";
         writeStations(ngl, stations, used, rejected);
         writeSeries(axis, tAxis, used, series);
-        writeSummary(used, metrics, key);
+        Map<String, Double> giaUp = giaUp(used);
+        writeSummary(used, metrics, key, giaUp);
         Map<String, Predicate<Station>> groups = groups();
-        writeRegions(used, metrics, groups, key);
+        writeRegions(used, metrics, groups, key, giaUp);
 
         // ---- 6. Правдоподібність ----
         double gacAmp = median(used, metrics, s -> true, m -> m.get("GAC").prediction().amplitude());
@@ -446,36 +442,38 @@ class GnssIT {
         }
     }
 
-    static void writeSummary(List<Station> used, List<Map<String, Comparison.Metrics>> metrics, String key)
+    static void writeSummary(List<Station> used, List<Map<String, Comparison.Metrics>> metrics, String key,
+            Map<String, Double> giaUp)
             throws IOException {
         try (PrintWriter w = writer("gnss_summary.txt")) {
             w.println("# ГНСС (NGL, мінус GAC) проти прогнозів; A — річна амплітуда, мм; phi — доба максимуму;");
             w.println("# ratio = A_прогн/A_ГНСС; dphi = phi_ГНСС − phi_прогн, доби; ampred — зменшення річної амплітуди, %;");
             w.println("# wrmsred — зменшення WRMS без тренду, %; r_dt — кореляція без тренду; r_ds — без тренду і сезону;");
-            w.println("# trend_gnss, trend_pred — лінійні тренди ГНСС − GAC і прогнозу, мм/рік (спільні місяці)");
+            w.println("# trend_gnss, trend_pred — лінійні тренди ГНСС − GAC і прогнозу, мм/рік (спільні місяці);");
+            w.println("# gia_up — вертикальна швидкість GIA ICE-6G_D на станції, мм/рік (NaN — немає файлу)");
             w.printf("# site lat lon ua basin prediction n A_gnss phi_gnss A_pred phi_pred ratio dphi ampred wrmsred"
-                    + " r_dt r_ds trend_gnss trend_pred%n");
+                    + " r_dt r_ds trend_gnss trend_pred gia_up%n");
             for (int i = 0; i < used.size(); i++) {
                 Station s = used.get(i);
                 for (Map.Entry<String, Comparison.Metrics> e : metrics.get(i).entrySet()) {
                     Comparison.Metrics m = e.getValue();
                     w.printf(Locale.ROOT, "%s %.4f %.4f %d %s %-22s %3d %5.2f %5.0f %5.2f %5.0f %5.2f %6.1f %6.1f %6.1f"
-                            + " %5.2f %5.2f %6.2f %6.2f%n", s.site(), s.lat(), s.lon(), s.ukraine() ? 1 : 0, s.basin(), e.getKey(),
+                            + " %5.2f %5.2f %6.2f %6.2f %6.2f%n", s.site(), s.lat(), s.lon(), s.ukraine() ? 1 : 0, s.basin(), e.getKey(),
                             m.months(), m.gnss().amplitude(), m.gnss().phaseDays(), m.prediction().amplitude(),
                             m.prediction().phaseDays(), m.amplitudeRatio(), m.phaseDifferenceDays(),
                             m.annualAmplitudeReductionPct(), m.wrmsReductionPct(), m.rDetrended(), m.rDeseasoned(),
-                            m.gnssTrend(), m.predictionTrend());
+                            m.gnssTrend(), m.predictionTrend(), giaUp.get(s.site()));
                 }
             }
         }
     }
 
     static void writeRegions(List<Station> used, List<Map<String, Comparison.Metrics>> metrics,
-            Map<String, Predicate<Station>> groups, String key) throws IOException {
+            Map<String, Predicate<Station>> groups, String key, Map<String, Double> giaUp) throws IOException {
         try (PrintWriter w = writer("gnss_regions.txt")) {
             w.println("# Медіани за групами станцій; назви стовпців — як у gnss_summary.txt");
             w.println("# group prediction stations A_gnss A_pred ratio dphi ampred wrmsred r_dt r_ds"
-                    + " trend_gnss trend_pred");
+                    + " trend_gnss trend_pred gia_up gnss-gia-pred");
             for (Map.Entry<String, Predicate<Station>> g : groups.entrySet()) {
                 long cnt = used.stream().filter(g.getValue()).count();
                 if (cnt == 0) {
@@ -483,7 +481,7 @@ class GnssIT {
                 }
                 for (String k : metrics.get(0).keySet()) {
                     Predicate<Station> p = g.getValue();
-                    w.printf(Locale.ROOT, "%-18s %-22s %3d %5.2f %5.2f %5.2f %6.1f %6.1f %6.1f %5.2f %5.2f %6.2f %6.2f%n",
+                    w.printf(Locale.ROOT, "%-18s %-22s %3d %5.2f %5.2f %5.2f %6.1f %6.1f %6.1f %5.2f %5.2f %6.2f %6.2f %6.2f %6.2f%n",
                             g.getKey(), k,
                             cnt, median(used, metrics, p, m -> m.get(k).gnss().amplitude()),
                             median(used, metrics, p, m -> m.get(k).prediction().amplitude()),
@@ -494,7 +492,9 @@ class GnssIT {
                             median(used, metrics, p, m -> m.get(k).rDetrended()),
                             median(used, metrics, p, m -> m.get(k).rDeseasoned()),
                             median(used, metrics, p, m -> m.get(k).gnssTrend()),
-                            median(used, metrics, p, m -> m.get(k).predictionTrend()));
+                            median(used, metrics, p, m -> m.get(k).predictionTrend()),
+                            medianOf(used.stream().filter(p).mapToDouble(s -> giaUp.get(s.site())).toArray()),
+                            medianOf(gnssMinusGiaMinusPred(used, metrics, p, k, giaUp)));
                 }
             }
         }
@@ -620,6 +620,74 @@ class GnssIT {
     }
 
     // ------------------------------------------------------------------ допоміжне
+
+    /** Середній за центрами прогноз GRACE на станціях; dropDegree1 — без степеня 1. */
+    static double[][] predictionMean(Map<String, CorrectedSeries.Series> centres, FilterChain ch, LoveNumbers love,
+            LoveNumbers.Frame frame, boolean dropDegree1, List<YearMonth> axis, double[] lat, double[] lon) {
+        List<double[][]> byCentre = new ArrayList<>();
+        for (CorrectedSeries.Series s : centres.values()) {
+            double[] w = LoadPrediction.weights(love, s.radius(), ch.degreeWeights(s.radius(), NMAX), NMAX, frame);
+            if (dropDegree1) {
+                w[1] = 0.0;
+            }
+            double[][] v = nanMatrix(lat.length, axis.size());
+            for (CorrectedSeries.Month m : s.months()) {
+                int k = axis.indexOf(m.month());
+                if (k >= 0) {
+                    double[] u = LoadPrediction.at(ch.apply(m.anomalies()), w, lat, lon);
+                    for (int i = 0; i < u.length; i++) {
+                        v[i][k] = u[i];
+                    }
+                }
+            }
+            byCentre.add(v);
+        }
+        return meanOf(byCentre);
+    }
+
+    /** Швидкість GIA ICE-6G_D у найближчому вузлі сітки 0,2°; NaN, якщо файлу немає. */
+    static Map<String, Double> giaUp(List<Station> used) throws IOException {
+        Map<String, Double> out = new HashMap<>();
+        if (!Files.exists(GIA_UP)) {
+            System.out.println("GIA ICE-6G_D: немає " + GIA_UP);
+            used.forEach(s -> out.put(s.site(), Double.NaN));
+            return out;
+        }
+        NetcdfGridReader.Region r = new NetcdfGridReader.Region(LAT_S - 1, LAT_N + 1, LON_W - 1, LON_E + 1);
+        GridSeries g = NetcdfGridReader.read(GIA_UP, GIA_UP_VARIABLE, r);
+        GeographicGrid grid = g.grid();
+        double[][] f = g.values()[0];
+        for (Station s : used) {
+            int bi = 0;
+            int bj = 0;
+            for (int i = 0; i < grid.nlat(); i++) {
+                if (Math.abs(grid.latitude(i) - s.lat()) < Math.abs(grid.latitude(bi) - s.lat())) {
+                    bi = i;
+                }
+            }
+            for (int j = 0; j < grid.nlon(); j++) {
+                if (Math.abs(grid.longitude(j) - s.lon()) < Math.abs(grid.longitude(bj) - s.lon())) {
+                    bj = j;
+                }
+            }
+            out.put(s.site(), f[bi][bj]);
+        }
+        return out;
+    }
+
+    /** Тренд ГНСС − GAC без GIA мінус тренд прогнозу, мм/рік, для станцій групи. */
+    static double[] gnssMinusGiaMinusPred(List<Station> used, List<Map<String, Comparison.Metrics>> metrics,
+            Predicate<Station> p, String key, Map<String, Double> giaUp) {
+        List<Double> v = new ArrayList<>();
+        for (int i = 0; i < used.size(); i++) {
+            Station s = used.get(i);
+            if (p.test(s)) {
+                Comparison.Metrics m = metrics.get(i).get(key);
+                v.add(m.gnssTrend() - giaUp.get(s.site()) - m.predictionTrend());
+            }
+        }
+        return v.stream().mapToDouble(Double::doubleValue).toArray();
+    }
 
     static Path latestDir(Path dir) throws IOException {
         if (!Files.isDirectory(dir)) {

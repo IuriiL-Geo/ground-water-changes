@@ -76,6 +76,12 @@ final class IoConstants {
      */
     static final double COORDINATE_STEP_TOLERANCE = 1e-4;
 
+    /**
+     * Допуск рівномірності осей типу float32 в одиницях останнього розряду значення: два округлення
+     * (запис координати у float і її обчислення в програмі, що створила файл).
+     */
+    static final double FLOAT_ULP_TOLERANCE = 2.0;
+
     /** Множники переведення одиниць еквівалентної водної товщі в мм (атрибут {@code units}, нижній регістр). */
     static final Map<String, Double> MM_PER_UNIT = Map.of(
             "mm", 1.0, "millimeters", 1.0, "millimetres", 1.0,
