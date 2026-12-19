@@ -16,7 +16,7 @@ import ua.geodesy.gracegw.stats.HarmonicFit;
  * <ol>
  *   <li>Модель {@link HarmonicFit}: зсув, тренд, річна й піврічна гармоніки, стрибки в дати з steps.txt NGL
  *       (обладнання й землетруси; близькі дати об'єднано, {@link GnssConstants#MIN_STEP_SEPARATION_DAYS}).</li>
- *   <li>Ітераційне вилучення викидів: залишки поза [Q1 − 3·IQR, Q3 + 3·IQR] (Klos et al., 2026 [перевірити]),
+ *   <li>Ітераційне вилучення викидів: залишки поза [Q1 − 3·IQR, Q3 + 3·IQR] (Klos et al., 2026, розд. 2.3, крок 2),
  *       до сталого набору або {@link GnssConstants#MAX_OUTLIER_ITERATIONS} ітерацій.</li>
  *   <li>Від ряду віднімаються лише оцінені стрибки: тренд і сезонні коливання лишаються.</li>
  * </ol>

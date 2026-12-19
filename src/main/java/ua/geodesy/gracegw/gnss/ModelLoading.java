@@ -18,7 +18,7 @@ import ua.geodesy.gracegw.sh.ShSynthesis;
  * </ol>
  * Кроки 2–3 зведено до однієї ваги uₙ/fₙ = 3ρw h′ₙ/(ρe(2n+1)) (той самий шлях, що в {@link
  * ua.geodesy.gracegw.hydro.GainFactors}, без фільтра). Степінь 0 — нуль (маса зберігається), степінь 1 лишається
- * (система CF).
+ * (у системі, заданій конструктору; типово CF).
  */
 public final class ModelLoading {
 

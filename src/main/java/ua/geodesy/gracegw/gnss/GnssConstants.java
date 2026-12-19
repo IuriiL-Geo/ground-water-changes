@@ -8,7 +8,7 @@ public final class GnssConstants {
 
     /**
      * Множник інтерквартильного розмаху для викидів: залишок поза [Q1 − 3·IQR, Q3 + 3·IQR] вилучається
-     * (так само очищено ряди Klos et al., 2026, ESSD 18, розд. 2 [перевірити]).
+     * (так само очищено ряди Klos et al., 2026, ESSD 18, розд. 2.3, крок 2, с. 9060).
      */
     public static final double IQR_FACTOR = 3.0;
 

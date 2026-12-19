@@ -83,9 +83,10 @@ class GnssIT {
     /** Добові розв'язки беруться з початку місії GRACE. */
     static final LocalDate FIRST_DAY = LocalDate.of(2002, 1, 1);
     /**
-     * Система відліку зміщень: CM. Розв'язки NGL IGS20 пов'язані з миттєвим центром мас (ngl.acn.IGS20.txt);
-     * емпірично ряди IGS20 мають спільний річний сигнал ≈ 5 мм відносно IGS14 (Klos et al., 2026), який
-     * пояснюється прогнозом у CM (рішення 18.12.2026, docs/decisions.md). CF — для порівняння.
+     * Система відліку зміщень: CM. Розв'язки NGL IGS20 пов'язані з миттєвим центром мас (ngl.acn.IGS20.txt).
+     * Наш ряд ГНСС − GAC (IGS20) має річну амплітуду на ≈ 3,5 мм більшу, ніж сезонний складник Klos et al. (2026)
+     * з рядів NGL у IGS14; прогноз GRACE у CM відтворює амплітуду IGS20, у CF — ні (рішення 18.12.2026,
+     * docs/decisions.md). CF — для порівняння.
      */
     static final LoveNumbers.Frame FRAME = LoveNumbers.Frame.CM;
     /** Опорна епоха трендів (на відношення і фази не впливає). */
@@ -334,28 +335,34 @@ class GnssIT {
         nulp(used, metrics, key);
         december2019(axis, used, series);
 
-        // ---- 9. Критерій Г1 ----
-        for (String k : metrics.get(0).keySet()) {
-            if (k.startsWith("GAC")) {
-                continue;
-            }
-            for (Map.Entry<String, Predicate<Station>> gr : List.of(Map.entry("ukraine", groups.get("ukraine")),
-                    Map.entry("all", (Predicate<Station>) s -> true))) {
-                int tot = 0;
-                int ok = 0;
-                for (int i = 0; i < used.size(); i++) {
-                    if (!gr.getValue().test(used.get(i))) {
-                        continue;
-                    }
-                    Comparison.Metrics m = metrics.get(i).get(k);
-                    tot++;
-                    if (m.amplitudeRatio() >= G1_RATIO_MIN && m.amplitudeRatio() <= G1_RATIO_MAX
-                            && Math.abs(m.phaseDifferenceDays()) <= G1_PHASE_DAYS) {
-                        ok++;
-                    }
+        // ---- 9. Критерій Г1 (точні значення, не округлені з gnss_summary.txt) ----
+        try (PrintWriter w = writer("gnss_g1.txt")) {
+            w.printf(Locale.ROOT, "# Критерій Г1: %.1f ≤ A_прогн/A_ГНСС ≤ %.1f і |dphi| ≤ %.0f діб%n", G1_RATIO_MIN,
+                    G1_RATIO_MAX, G1_PHASE_DAYS);
+            w.println("# prediction group ok total");
+            for (String k : metrics.get(0).keySet()) {
+                if (k.startsWith("GAC")) {
+                    continue;
                 }
-                System.out.printf(Locale.ROOT, "Г1 %-24s %-8s: %d з %d станцій (%.0f %%)%n", k, gr.getKey(), ok, tot,
-                        100.0 * ok / tot);
+                for (Map.Entry<String, Predicate<Station>> gr : List.of(Map.entry("ukraine", groups.get("ukraine")),
+                        Map.entry("all", (Predicate<Station>) s -> true))) {
+                    int tot = 0;
+                    int ok = 0;
+                    for (int i = 0; i < used.size(); i++) {
+                        if (!gr.getValue().test(used.get(i))) {
+                            continue;
+                        }
+                        Comparison.Metrics m = metrics.get(i).get(k);
+                        tot++;
+                        if (m.amplitudeRatio() >= G1_RATIO_MIN && m.amplitudeRatio() <= G1_RATIO_MAX
+                                && Math.abs(m.phaseDifferenceDays()) <= G1_PHASE_DAYS) {
+                            ok++;
+                        }
+                    }
+                    System.out.printf(Locale.ROOT, "Г1 %-24s %-8s: %d з %d станцій (%.0f %%)%n", k, gr.getKey(), ok, tot,
+                            100.0 * ok / tot);
+                    w.printf(Locale.ROOT, "%-24s %-8s %d %d%n", k, gr.getKey(), ok, tot);
+                }
             }
         }
     }
