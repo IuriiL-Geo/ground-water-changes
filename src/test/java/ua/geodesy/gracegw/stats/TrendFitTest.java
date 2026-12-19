@@ -80,6 +80,8 @@ class TrendFitTest {
         }
         double mean = sum / runs;
         double empirical = Math.sqrt(sum2 / runs - mean * mean);
+        System.out.printf(java.util.Locale.ROOT, "AR(1) ρ = 0,6, %d рядів по %d міс.: СКВ трендів %.4f, середня σ_AR %.4f, "
+                + "середня σ_білий %.4f%n", runs, MONTHS, empirical, sigmaAr, sigmaWhite);
         assertEquals(empirical, sigmaAr, 0.15 * empirical, "σ_AR проти емпіричного розкиду");
         assertTrue(sigmaWhite < 0.7 * empirical, "σ_білий має бути заниженим");
     }
