@@ -64,6 +64,9 @@ class GnssIT {
     static final Path NATURAL_EARTH = RAW.resolve(
             "boundaries/ne_10m_admin_0_countries_ukr/ne_10m_admin_0_countries_ukr.shp");
     static final Path HYDROBASINS = RAW.resolve("hydrobasins/hybas_eu_lev08_v1c/hybas_eu_lev08_v1c.shp");
+    /** Області Natural Earth admin-1: країна станції ({@link GnssConstants#EXCLUDED_COUNTRIES}). */
+    static final Path ADMIN1 = RAW.resolve(
+            "boundaries_admin1/ne_10m_admin_1_states_provinces/ne_10m_admin_1_states_provinces.shp");
     static final Path OUT = Path.of("data/processed/gnss");
     /**
      * Сучасна швидкість вертикального зміщення GIA за ICE-6G_D (VM5a), мм/рік, сітка 0,2° (Peltier et al., 2018;
@@ -114,7 +117,8 @@ class GnssIT {
     void gnssAgainstGraceAndModels() throws IOException {
         Path ngl = latestDir(NGL);
         assumeTrue(ngl != null && Files.isDirectory(GAC.resolve("RL06")) && Files.isDirectory(DDK_DIR)
-                && Files.exists(LOVE) && Files.exists(NATURAL_EARTH), "немає даних NGL, GAC, DDK або меж");
+                && Files.exists(LOVE) && Files.exists(NATURAL_EARTH) && Files.exists(ADMIN1),
+                "немає даних NGL, GAC, DDK або меж (scripts/download/boundaries.sh)");
         Files.createDirectories(OUT);
 
         // ---- 1. Станції: рамка, наявний tenv3, ≥ 5 років після 2002 р. ----
@@ -123,10 +127,22 @@ class GnssIT {
         Map<String, List<NglReader.Step>> steps = NglReader.readSteps(ngl.resolve("steps.txt"));
         List<Station> stations = new ArrayList<>();
         Map<String, String> rejected = new LinkedHashMap<>();
+        List<NglReader.Station> inBox = new ArrayList<>();
         for (NglReader.Station h : NglReader.readHoldings(ngl.resolve("DataHoldings.txt"))) {
+            if (h.latitude() >= LAT_S && h.latitude() <= LAT_N && h.longitude() >= LON_W && h.longitude() <= LON_E
+                    && Files.exists(ngl.resolve("tenv3").resolve(h.site() + ".tenv3"))) {
+                inBox.add(h);
+            }
+        }
+        List<String> country = StudyRegions.countryCodes(ADMIN1,
+                inBox.stream().map(h -> new double[] {h.longitude(), h.latitude()}).toArray(double[][]::new));
+        int excluded = 0;
+        for (int i = 0; i < inBox.size(); i++) {
+            NglReader.Station h = inBox.get(i);
             Path f = ngl.resolve("tenv3").resolve(h.site() + ".tenv3");
-            if (h.latitude() < LAT_S || h.latitude() > LAT_N || h.longitude() < LON_W || h.longitude() > LON_E
-                    || !Files.exists(f)) {
+            if (country.get(i) != null && GnssConstants.EXCLUDED_COUNTRIES.contains(country.get(i))) {
+                excluded++;
+                rejected.put(h.site(), "країна " + country.get(i) + ": дані не використовуються (GnssConstants.EXCLUDED_COUNTRIES)");
                 continue;
             }
             NglReader.Tenv3 s = NglReader.readTenv3(f);
@@ -155,8 +171,9 @@ class GnssIT {
             stations.add(new Station(h.site(), s.latitude(), s.longitude(), ua, basinOf(basins, s.longitude(),
                     s.latitude()), c, m, days));
         }
-        System.out.printf(Locale.ROOT, "NGL %s: очищено %d станцій, відкинуто %d%n", ngl.getFileName(),
-                stations.size(), rejected.size());
+        System.out.printf(Locale.ROOT, "NGL %s: очищено %d станцій, відкинуто %d, не використано станцій країн %s: %d%n",
+                ngl.getFileName(), stations.size(), rejected.size(), GnssConstants.EXCLUDED_COUNTRIES, excluded);
+        assertTrue(excluded > 0, "станції країн-винятків мали бути в рамці");
 
         double[] lat = stations.stream().mapToDouble(Station::lat).toArray();
         double[] lon = stations.stream().mapToDouble(Station::lon).toArray();

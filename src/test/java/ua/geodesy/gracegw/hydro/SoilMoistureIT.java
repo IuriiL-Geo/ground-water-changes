@@ -148,7 +148,7 @@ class SoilMoistureIT {
                 StandardCharsets.UTF_8))) {
             sum.printf(Locale.ROOT, "# Волога 0–1 м: ESA CCI SM (C3S RZSM, Pasik et al., 2023) проти моделей суші, аномалії"
                     + " відносно %.1f-%.3f, мм; r_ds — кореляція без сезонного ходу, r_dt — ще й без тренду (n_eff за"
-                    + " Bretherton et al., 1999); тренди мм/рік; річна амплітуда мм; зсув — середнє 2015–2019 і"
+                    + " Bartlett, 1935; Afyouni et al., 2019); тренди мм/рік; річна амплітуда мм; зсув — середнє 2015–2019 і"
                     + " 2020–2026 мінус 2004–2014 на спільних місяцях, мм; покриття — частка місяців з даними CCI і"
                     + " середня частка площі з даними в травні–вересні; рівень — середній шар води CCI, мм%n",
                     RawCorrectedSeries.REF.startYear(), RawCorrectedSeries.REF.endYear());

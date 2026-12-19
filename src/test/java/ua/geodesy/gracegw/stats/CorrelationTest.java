@@ -49,7 +49,7 @@ class CorrelationTest {
 
     /**
      * Два незалежні процеси AR(1) з φ = 0,8: ефективна кількість n·(1 − φ²)/(1 + φ²) ≈ 0,22·n
-     * (Bretherton et al., 1999, рівн. 31 [перевірити]).
+     * (Bartlett, 1935; Afyouni et al., 2019, рівн. 6 [перевірити]).
      */
     @Test
     void autocorrelationReducesEffectiveN() {

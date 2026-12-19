@@ -316,7 +316,7 @@ class WellsIT {
                 PrintWriter pw = new PrintWriter(Files.newBufferedWriter(OUT.resolve("wells_points.txt"),
                         StandardCharsets.UTF_8))) {
             sum.println("# GWSA (k·(TWSA − SWS_f) − SM − SWE − CWS, середнє 12 членів) проти середнього свердловин EUGM;"
-                    + " r — кореляція z-оцінок (n_eff за Bretherton et al., 1999), _ds — без сезонного ходу, _dt — без сезонного ходу"
+                    + " r — кореляція z-оцінок (n_eff за Bartlett, 1935; Afyouni et al., 2019), _ds — без сезонного ходу, _dt — без сезонного ходу"
                     + " і лінійного тренду;"
                     + " запізнення: додатне — свердловини пізніше; тренди 2002–2026: GWSA мм/рік, свердловини м/рік;"
                     + " Sy: fit — регресія, amp — річні амплітуди, lit — Johnson (1967) центр [мін…макс], glh — медіана"

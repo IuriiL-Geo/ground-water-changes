@@ -33,6 +33,16 @@ class StudyRegionsTest {
     }
 
     @Test
+    void countryCodeComesFromIsoCodeOfContainingOblast() {
+        // Країна — префікс коду ISO 3166-2 області, а не атрибут країни: UA-43 (АР Крим, атрибут RUS) → UA.
+        List<ShapeRecord> recs = List.of(record(1, "UA-43", "RUS"), record(3, "PL-LU", "POL"),
+                record(5, "RU-BEL", "RUS"));
+        double[][] pts = {{1.5, 0.5}, {3.5, 0.5}, {5.5, 0.5}, {7.5, 0.5}};
+        List<String> c = StudyRegions.countryCodes(recs, pts);
+        assertEquals(java.util.Arrays.asList("UA", "PL", "RU", null), c);
+    }
+
+    @Test
     void missingCodeIsAnError() {
         assertThrows(IllegalArgumentException.class, () -> StudyRegions.select(SAMPLE, List.of("UA-05", "UA-99")));
     }
