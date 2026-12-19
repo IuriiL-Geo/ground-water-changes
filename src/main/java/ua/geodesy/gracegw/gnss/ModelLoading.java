@@ -31,12 +31,21 @@ public final class ModelLoading {
      * @param nmax степінь аналізу
      */
     public ModelLoading(LoveNumbers love, double a, int nmax) {
+        this(love, a, nmax, LoveNumbers.Frame.CF);
+    }
+
+    /**
+     * @param love числа Лява (система CF): для EWH і для степенів n ≥ 2
+     * @param frame система відліку зміщень (степінь 1 — {@link LoadPrediction#weights(LoveNumbers, double,
+     *     double[], int, LoveNumbers.Frame)})
+     */
+    public ModelLoading(LoveNumbers love, double a, int nmax, LoveNumbers.Frame frame) {
         this.nmax = nmax;
         double[] f = LoadFactors.ewhMillimetres(love, a);
-        double[] u = LoadFactors.displacementMillimetres(love, a);
-        if (nmax >= u.length) {
-            throw new IllegalArgumentException("Чисел Лява до степеня " + (u.length - 1) + ", потрібно " + nmax);
+        if (nmax >= f.length) {
+            throw new IllegalArgumentException("Чисел Лява до степеня " + (f.length - 1) + ", потрібно " + nmax);
         }
+        double[] u = LoadPrediction.weights(love, a, null, nmax, frame);
         weights = new double[nmax + 1];
         for (int n = 1; n <= nmax; n++) {
             weights[n] = u[n] / f[n];

@@ -74,6 +74,12 @@ class GnssIT {
     static final int NMAX_GAC = 180;
     /** Добові розв'язки беруться з початку місії GRACE. */
     static final LocalDate FIRST_DAY = LocalDate.of(2002, 1, 1);
+    /**
+     * Система відліку зміщень: CM. Розв'язки NGL IGS20 пов'язані з миттєвим центром мас (ngl.acn.IGS20.txt);
+     * емпірично ряди IGS20 мають спільний річний сигнал ≈ 5 мм відносно IGS14 (Klos et al., 2026), який
+     * пояснюється прогнозом у CM (рішення 18.12.2026, docs/decisions.md). CF — для порівняння.
+     */
+    static final LoveNumbers.Frame FRAME = LoveNumbers.Frame.CM;
     /** Опорна епоха трендів (на відношення і фази не впливає). */
     static final double T_REF = 2015.0;
     /** Захід України для зіставлення з GeoTerrace: на захід від 27° сх. д. (Forostyna et al., 2026, рис. 1). */
@@ -160,7 +166,8 @@ class GnssIT {
             Map<String, double[][]> byCentre = new LinkedHashMap<>();
             for (Map.Entry<String, CorrectedSeries.Series> e : centres.entrySet()) {
                 CorrectedSeries.Series s = e.getValue();
-                double[] w = LoadPrediction.weights(love, s.radius(), ch.degreeWeights(s.radius(), NMAX), NMAX);
+                double[] w = LoadPrediction.weights(love, s.radius(), ch.degreeWeights(s.radius(), NMAX), NMAX,
+                        FRAME);
                 double[][] v = nanMatrix(stations.size(), axis.size());
                 for (CorrectedSeries.Month m : s.months()) {
                     int k = axis.indexOf(m.month());
@@ -178,11 +185,11 @@ class GnssIT {
             grace.put(ch.name(), byCentre);
         }
         String main = chains.get(0).name();
-        // Той самий прогноз у системі CM (NGL IGS20: опис обробки ngl.acn.IGS20.txt згадує миттєвий центр мас).
+        // Той самий прогноз у системі CF — для порівняння.
         List<double[][]> cmByCentre = new ArrayList<>();
         for (CorrectedSeries.Series s : centres.values()) {
             double[] w = LoadPrediction.weights(love, s.radius(), chains.get(0).degreeWeights(s.radius(), NMAX), NMAX,
-                    LoveNumbers.Frame.CM);
+                    LoveNumbers.Frame.CF);
             double[][] v = nanMatrix(stations.size(), axis.size());
             for (CorrectedSeries.Month m : s.months()) {
                 int k = axis.indexOf(m.month());
@@ -211,10 +218,10 @@ class GnssIT {
                     continue;
                 }
                 int nm = Math.min(NMAX_GAC, f.maxDegree());
-                double[] u = LoadPrediction.at(f.coefficients(), LoadPrediction.weights(love, f.radius(), null, nm),
-                        lat, lon);
+                double[] u = LoadPrediction.at(f.coefficients(), LoadPrediction.weights(love, f.radius(), null, nm,
+                        FRAME), lat, lon);
                 double[] ucm = LoadPrediction.at(f.coefficients(), LoadPrediction.weights(love, f.radius(), null, nm,
-                        LoveNumbers.Frame.CM), lat, lon);
+                        LoveNumbers.Frame.CF), lat, lon);
                 for (int i = 0; i < u.length; i++) {
                     gacCm[i][k] = gacCount[i][k] == 0 ? ucm[i] : gacCm[i][k] + ucm[i];
                     gac[i][k] = gacCount[i][k] == 0 ? u[i] : gac[i][k] + u[i];
@@ -232,7 +239,7 @@ class GnssIT {
         System.out.printf(Locale.ROOT, "GAC: %d файлів%n", gacFiles);
 
         // ---- 4. Моделі суші (глобальні GLDAS): TWS → зміщення, n ≤ 60 без фільтра ----
-        ModelLoading ml = new ModelLoading(love, centres.get("CSR").radius(), NMAX);
+        ModelLoading ml = new ModelLoading(love, centres.get("CSR").radius(), NMAX, FRAME);
         Map<String, double[][]> models = new LinkedHashMap<>();
         NetcdfGridReader.Region globe = new NetcdfGridReader.Region(-90, 90, -180, 180);
         for (LandModel lm : LandModel.values()) {
@@ -295,9 +302,9 @@ class GnssIT {
             for (int k = 0; k < gcm.length; k++) {
                 gcm[k] = g[k] - gacCm[i][k];
             }
-            mm.put("GRACE_" + main + "_MEAN_CM", Comparison.compare(axis, tAxis, gcm, graceCm[i], T_REF));
+            mm.put("GRACE_" + main + "_MEAN_CF", Comparison.compare(axis, tAxis, gcm, graceCm[i], T_REF));
             mm.put("GAC", Comparison.compare(axis, tAxis, g, gac[i], T_REF));
-            mm.put("GAC_CM", Comparison.compare(axis, tAxis, g, gacCm[i], T_REF));
+            mm.put("GAC_CF", Comparison.compare(axis, tAxis, g, gacCm[i], T_REF));
             used.add(st);
             metrics.add(mm);
             double[][] out = {g, gac[i], gc, grace.get(main).get("MEAN")[i],
@@ -444,19 +451,20 @@ class GnssIT {
         try (PrintWriter w = writer("gnss_summary.txt")) {
             w.println("# ГНСС (NGL, мінус GAC) проти прогнозів; A — річна амплітуда, мм; phi — доба максимуму;");
             w.println("# ratio = A_прогн/A_ГНСС; dphi = phi_ГНСС − phi_прогн, доби; ampred — зменшення річної амплітуди, %;");
-            w.println("# wrmsred — зменшення WRMS без тренду, %; r_dt — кореляція без тренду; r_ds — без тренду і сезону");
+            w.println("# wrmsred — зменшення WRMS без тренду, %; r_dt — кореляція без тренду; r_ds — без тренду і сезону;");
+            w.println("# trend_gnss, trend_pred — лінійні тренди ГНСС − GAC і прогнозу, мм/рік (спільні місяці)");
             w.printf("# site lat lon ua basin prediction n A_gnss phi_gnss A_pred phi_pred ratio dphi ampred wrmsred"
-                    + " r_dt r_ds trend_gnss%n");
+                    + " r_dt r_ds trend_gnss trend_pred%n");
             for (int i = 0; i < used.size(); i++) {
                 Station s = used.get(i);
                 for (Map.Entry<String, Comparison.Metrics> e : metrics.get(i).entrySet()) {
                     Comparison.Metrics m = e.getValue();
                     w.printf(Locale.ROOT, "%s %.4f %.4f %d %s %-22s %3d %5.2f %5.0f %5.2f %5.0f %5.2f %6.1f %6.1f %6.1f"
-                            + " %5.2f %5.2f %6.2f%n", s.site(), s.lat(), s.lon(), s.ukraine() ? 1 : 0, s.basin(), e.getKey(),
+                            + " %5.2f %5.2f %6.2f %6.2f%n", s.site(), s.lat(), s.lon(), s.ukraine() ? 1 : 0, s.basin(), e.getKey(),
                             m.months(), m.gnss().amplitude(), m.gnss().phaseDays(), m.prediction().amplitude(),
                             m.prediction().phaseDays(), m.amplitudeRatio(), m.phaseDifferenceDays(),
                             m.annualAmplitudeReductionPct(), m.wrmsReductionPct(), m.rDetrended(), m.rDeseasoned(),
-                            m.gnssTrend());
+                            m.gnssTrend(), m.predictionTrend());
                 }
             }
         }
@@ -466,7 +474,8 @@ class GnssIT {
             Map<String, Predicate<Station>> groups, String key) throws IOException {
         try (PrintWriter w = writer("gnss_regions.txt")) {
             w.println("# Медіани за групами станцій; назви стовпців — як у gnss_summary.txt");
-            w.println("# group prediction stations A_gnss A_pred ratio dphi ampred wrmsred r_dt r_ds");
+            w.println("# group prediction stations A_gnss A_pred ratio dphi ampred wrmsred r_dt r_ds"
+                    + " trend_gnss trend_pred");
             for (Map.Entry<String, Predicate<Station>> g : groups.entrySet()) {
                 long cnt = used.stream().filter(g.getValue()).count();
                 if (cnt == 0) {
@@ -474,7 +483,8 @@ class GnssIT {
                 }
                 for (String k : metrics.get(0).keySet()) {
                     Predicate<Station> p = g.getValue();
-                    w.printf(Locale.ROOT, "%-18s %-22s %3d %5.2f %5.2f %5.2f %6.1f %6.1f %6.1f %5.2f %5.2f%n", g.getKey(), k,
+                    w.printf(Locale.ROOT, "%-18s %-22s %3d %5.2f %5.2f %5.2f %6.1f %6.1f %6.1f %5.2f %5.2f %6.2f %6.2f%n",
+                            g.getKey(), k,
                             cnt, median(used, metrics, p, m -> m.get(k).gnss().amplitude()),
                             median(used, metrics, p, m -> m.get(k).prediction().amplitude()),
                             median(used, metrics, p, m -> m.get(k).amplitudeRatio()),
@@ -482,7 +492,9 @@ class GnssIT {
                             median(used, metrics, p, m -> m.get(k).annualAmplitudeReductionPct()),
                             median(used, metrics, p, m -> m.get(k).wrmsReductionPct()),
                             median(used, metrics, p, m -> m.get(k).rDetrended()),
-                            median(used, metrics, p, m -> m.get(k).rDeseasoned()));
+                            median(used, metrics, p, m -> m.get(k).rDeseasoned()),
+                            median(used, metrics, p, m -> m.get(k).gnssTrend()),
+                            median(used, metrics, p, m -> m.get(k).predictionTrend()));
                 }
             }
         }

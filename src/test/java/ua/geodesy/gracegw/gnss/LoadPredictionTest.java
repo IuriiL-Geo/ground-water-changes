@@ -95,6 +95,25 @@ class LoadPredictionTest {
     }
 
     @Test
+    void modelGridPathInCmFrameMatchesCoefficientPrediction() {
+        LoveNumbers love = love();
+        ShCoefficients x = new ShCoefficients(NMAX);
+        x.setC(1, 0, 2e-10);
+        x.setS(1, 1, -1e-10);
+        x.setC(2, 2, 1e-10);
+        GeographicGrid g = GeographicGrid.regular(-90, 90, -180, 180, 1.0);
+        double[][] ewh = ShSynthesis.grid(x, LoadFactors.ewhMillimetres(love, A), g);
+        double[] lat = {50.4, 45.0};
+        double[] lon = {30.5, 35.1};
+        double[] direct = LoadPrediction.at(x, LoadPrediction.weights(love, A, null, NMAX, LoveNumbers.Frame.CM),
+                lat, lon);
+        double[] viaGrid = new ModelLoading(love, A, NMAX, LoveNumbers.Frame.CM).stations(ewh, g, lat, lon);
+        for (int i = 0; i < lat.length; i++) {
+            assertEquals(direct[i], viaGrid[i], 1e-3);
+        }
+    }
+
+    @Test
     void modelGridNaNIsTreatedAsNoLoad() {
         LoveNumbers love = love();
         GeographicGrid g = GeographicGrid.regular(-90, 90, -180, 180, 1.0);
