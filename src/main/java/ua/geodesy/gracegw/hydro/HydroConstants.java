@@ -20,6 +20,29 @@ public final class HydroConstants {
      */
     public static final int MASK_SUBDIVISIONS = 10;
 
+    /**
+     * Групи областей для гіпотези Г3 (план, розд. 2: «центральні та південні області»), коди ISO 3166-2
+     * (атрибут {@code iso_3166_2} Natural Earth 1:10m admin-1). Маски перетинаються з кордоном України
+     * admin-0 ({@link StudyRegions#masks}).
+     * <ul>
+     *   <li>{@code central}: Вінницька (UA-05), Кіровоградська (UA-35), Черкаська (UA-71), Полтавська (UA-53),
+     *       Дніпропетровська (UA-12);</li>
+     *   <li>{@code south}: Одеська (UA-51), Миколаївська (UA-48), Херсонська (UA-65), Запорізька (UA-23);</li>
+     *   <li>{@code south_crimea}: південь разом з АР Крим (UA-43) і м. Севастополем (UA-40). Основним є варіант
+     *       без півострова лише з технічної причини: вузький півострів оточений морем, і після фільтра сигнал
+     *       над ним визначає витік з моря та сусідніх областей.</li>
+     * </ul>
+     */
+    public static final java.util.Map<String, java.util.List<String>> OBLAST_GROUPS = orderedGroups();
+
+    private static java.util.Map<String, java.util.List<String>> orderedGroups() {
+        java.util.Map<String, java.util.List<String>> m = new java.util.LinkedHashMap<>();
+        m.put(StudyRegions.CENTRAL, java.util.List.of("UA-05", "UA-35", "UA-71", "UA-53", "UA-12"));
+        m.put(StudyRegions.SOUTH, java.util.List.of("UA-51", "UA-48", "UA-65", "UA-23"));
+        m.put(StudyRegions.SOUTH_CRIMEA, java.util.List.of("UA-51", "UA-48", "UA-65", "UA-23", "UA-43", "UA-40"));
+        return java.util.Collections.unmodifiableMap(m);
+    }
+
     /** Повний кут за довготою, градуси; довготи полігонів приводяться до [−180°, 180°). */
     static final double FULL_CIRCLE_DEG = 360.0;
     static final double HALF_CIRCLE_DEG = 180.0;
