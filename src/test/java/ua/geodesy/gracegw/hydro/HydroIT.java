@@ -41,6 +41,9 @@ class HydroIT {
     static final Path NATURAL_EARTH = Path.of(
             "data/raw/boundaries/ne_10m_admin_0_countries_ukr/ne_10m_admin_0_countries_ukr.shp");
     static final Path HYDROBASINS = Path.of("data/raw/hydrobasins/hybas_eu_lev08_v1c/hybas_eu_lev08_v1c.shp");
+    /** Області Natural Earth admin-1 (необов'язково: без файлу маски груп областей не будуються). */
+    static final Path ADMIN1 = Path.of(
+            "data/raw/boundaries_admin1/ne_10m_admin_1_states_provinces/ne_10m_admin_1_states_provinces.shp");
     static final Path OUT = Path.of("data/processed/hydro");
 
     /** Сітка 0,5° масконів JPL, що вміщує всі басейни (Дніпро — до 56,5° пн. ш., Тиса — від 17° сх. д.). */
@@ -54,13 +57,34 @@ class HydroIT {
             Basin.SOUTHERN_BUG, 63_569.0, Basin.DNIESTER, 73_158.0, Basin.SIVERSKYI_DONETS, 98_720.0,
             Basin.WESTERN_BUG, 38_675.0, Basin.TISZA, 154_073.0);
 
+    /**
+     * Площі груп областей, км² (Державна служба статистики України: Вінницька 26 513, Кіровоградська 24 588,
+     * Черкаська 20 900, Полтавська 28 748, Дніпропетровська 31 914; Одеська 33 310, Миколаївська 24 598,
+     * Херсонська 28 461, Запорізька 27 180; АР Крим 26 081, м. Севастополь 864).
+     */
+    private static final Map<String, Double> GROUP_AREA_KM2 = Map.of(StudyRegions.CENTRAL, 132_663.0,
+            StudyRegions.SOUTH, 113_549.0, StudyRegions.SOUTH_CRIMEA, 140_494.0);
+
+    /**
+     * Допуск площ груп областей. Полігони Natural Earth 1:10m для Миколаївської і Херсонської областей на
+     * 5,4 і 8,3 % менші за офіційні площі (перетин з кордоном admin-0 нічого не відтинає). Найімовірніше,
+     * офіційні площі містять внутрішні води (лимани, Сиваш, Каховське водосховище), яких у полігонах немає.
+     * Для масок GRACE ця різниця несуттєва.
+     */
+    private static final double GROUP_AREA_TOLERANCE = 0.05;
+
     private static final double KM2 = 1e6;
+
+    /** Файл областей, якщо він є, інакше null. */
+    static Path admin1() {
+        return Files.exists(ADMIN1) ? ADMIN1 : null;
+    }
 
     @Test
     void masksOfUkraineAndBasins() throws IOException {
         assumeTrue(Files.exists(NATURAL_EARTH) && Files.exists(HYDROBASINS), "немає меж (scripts/download/boundaries.sh)");
         long t0 = System.nanoTime();
-        Map<String, RegionMask> masks = StudyRegions.masks(GRID, NATURAL_EARTH, HYDROBASINS,
+        Map<String, RegionMask> masks = StudyRegions.masks(GRID, NATURAL_EARTH, HYDROBASINS, admin1(),
                 HydroConstants.MASK_SUBDIVISIONS);
         double seconds = (System.nanoTime() - t0) * 1e-9;
 
@@ -79,7 +103,7 @@ class HydroIT {
                 NetcdfGridWriter.write(dir.resolve(e.getKey() + ".nc"),
                         GridSeries.ofField("mask", "1", "частка площі клітинки в регіоні " + e.getKey(), GRID,
                                 e.getValue().fractions()),
-                        "Маска регіону " + e.getKey(), "Natural Earth 10m admin-0 (UKR), HydroBASINS v1c lev08");
+                        "Маска регіону " + e.getKey(), "Natural Earth 10m admin-0 (UKR), admin-1, HydroBASINS v1c lev08");
                 System.out.printf(Locale.ROOT, "%-24s %10.0f км²%n", e.getKey(), area);
             }
         }
@@ -89,11 +113,20 @@ class HydroIT {
             double a = masks.get(b.code()).area() / KM2;
             assertEquals(UP_AREA_KM2.get(b), a, 0.02 * UP_AREA_KM2.get(b), "площа басейну " + b.title());
         }
+        for (Map.Entry<String, Double> g : GROUP_AREA_KM2.entrySet()) {
+            if (masks.containsKey(g.getKey())) {
+                double a = masks.get(g.getKey()).area() / KM2;
+                assertEquals(g.getValue(), a, GROUP_AREA_TOLERANCE * g.getValue(), "площа групи областей " + g.getKey());
+            }
+        }
     }
 
     private static Double reference(String key) {
         if (key.equals(StudyRegions.UKRAINE)) {
             return UKRAINE_AREA_KM2;
+        }
+        if (GROUP_AREA_KM2.containsKey(key)) {
+            return GROUP_AREA_KM2.get(key);
         }
         for (Basin b : Basin.values()) {
             if (key.equals(b.code())) {
@@ -126,7 +159,7 @@ class HydroIT {
         double step = g.latNorthBound(0) - g.latSouthBound(0);
         int sub = Math.max(2, (int) Math.round(step / MASK_SUBSTEP_DEG));
         try {
-            return StudyRegions.masks(g, NATURAL_EARTH, HYDROBASINS, sub);
+            return StudyRegions.masks(g, NATURAL_EARTH, HYDROBASINS, admin1(), sub);
         } catch (IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
@@ -155,7 +188,13 @@ class HydroIT {
     }
 
     static Grace grace(CorrectedSeries.Series s, FilterChain chain, Map<String, RegionMask> masks) throws IOException {
-        double[] ewh = RawCorrectedSeries.ewhWeights(LoveNumbers.Set.LOADDEF2019, s.radius(), NMAX);
+        return grace(s, chain, masks, LoveNumbers.Set.LOADDEF2019);
+    }
+
+    /** Те саме з іншим набором чисел Лява (для бюджету похибок). */
+    static Grace grace(CorrectedSeries.Series s, FilterChain chain, Map<String, RegionMask> masks,
+            LoveNumbers.Set love) throws IOException {
+        double[] ewh = RawCorrectedSeries.ewhWeights(love, s.radius(), NMAX);
         double[] beta = chain.degreeWeights(s.radius(), NMAX);
         double[] w = new double[NMAX + 1];
         for (int n = 0; n <= NMAX; n++) {
@@ -336,6 +375,25 @@ class HydroIT {
                     GridSeries.ofField("gain", "1", "коефіцієнт підсилення k за " + e.getKey(), GRID,
                             e.getValue().cellGain()), "Коефіцієнт підсилення " + chain.name(), "GLDAS-2.1 " + e.getKey());
         }
+        // Ряди y (без згладжування) і x (шляхом GRACE) регіонів: для оцінки залишкового витоку (BudgetIT).
+        for (Map.Entry<LandModel, GainFactors.Result> e : res.entrySet()) {
+            GainFactors.Result r = e.getValue();
+            try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(
+                    OUT.resolve("gain_series_" + chain.name() + "_" + e.getKey() + ".txt"), StandardCharsets.UTF_8))) {
+                w.printf(Locale.ROOT, "# TWS %s, мм: y — без згладжування, x — шляхом GRACE (%s, n ≤ %d); аномалії "
+                        + "відносно %.1f-%.3f%n# decimal_year", e.getKey(), chain.name(), NMAX,
+                        RawCorrectedSeries.REF.startYear(), RawCorrectedSeries.REF.endYear());
+                regions.forEach(reg -> w.print(" y_" + reg + " x_" + reg));
+                w.println();
+                for (int k = 0; k < r.decimalYears().length; k++) {
+                    w.printf(Locale.ROOT, "%.4f", r.decimalYears()[k]);
+                    for (String reg : regions) {
+                        w.printf(Locale.ROOT, " %.3f %.3f", r.truth().get(reg)[k], r.filtered().get(reg)[k]);
+                    }
+                    w.println();
+                }
+            }
+        }
         NetcdfGridWriter.write(OUT.resolve("gain_" + chain.name() + "_GLDAS.nc"),
                 GridSeries.ofField("gain", "1", "середній за Noah, CLSM, VIC коефіцієнт підсилення k", GRID, cellMean),
                 "Коефіцієнт підсилення " + chain.name(), "GLDAS-2.1 Noah, CLSM, VIC");
@@ -493,8 +551,14 @@ class HydroIT {
                     int nm = (int) java.util.Arrays.stream(e.mean()).filter(v -> !Double.isNaN(v)).count();
                     sum.printf(Locale.ROOT, "%-6s %-22s %5.3f %4d %7.2f %7.2f %7.2f %7.2f %7.2f %6.1f %6.1f%n",
                             chain.name(), region, gain.get(region), nm, trT, trS, tr[0], tmin, tmax, tr[1], meanSpread);
+                    if (!chain.name().equals("DDK3")) {
+                        // Ряди інших фільтрів — для складника «фільтр» бюджету похибок (BudgetIT).
+                        Files.createDirectories(OUT.resolve("filters"));
+                        writeSeries(OUT.resolve("filters").resolve("gwsa_" + chain.name() + "_" + region + ".txt"),
+                                chain.name(), region, t, twMean, stMean, mem, e);
+                    }
                     if (chain.name().equals("DDK3")) {
-                        writeSeries(OUT.resolve("gwsa_" + region + ".txt"), region, t, twMean, stMean, mem, e);
+                        writeSeries(OUT.resolve("gwsa_" + region + ".txt"), chain.name(), region, t, twMean, stMean, mem, e);
                         if (region.equals(StudyRegions.UKRAINE)) {
                             System.out.printf(Locale.ROOT, "GWSA України: місяців %d, тренд %.2f мм/рік (члени %.2f…%.2f),"
                                     + " TWSA·k %.2f, SM+SWE+CWS %.2f, річна амплітуда %.1f мм, розкид %.1f мм%n", nm,
@@ -509,11 +573,11 @@ class HydroIT {
         }
     }
 
-    private static void writeSeries(Path file, String region, double[] t, double[] twsa, double[] storage,
+    private static void writeSeries(Path file, String filter, String region, double[] t, double[] twsa, double[] storage,
             Map<String, double[]> mem, Gwsa.Ensemble e) throws IOException {
         try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(file, StandardCharsets.UTF_8))) {
-            w.printf(Locale.ROOT, "# GWSA регіону %s, мм (DDK3, k — середнє GLDAS); аномалії відносно %.1f-%.3f%n",
-                    region, RawCorrectedSeries.REF.startYear(), RawCorrectedSeries.REF.endYear());
+            w.printf(Locale.ROOT, "# GWSA регіону %s, мм (%s, k — середнє GLDAS); аномалії відносно %.1f-%.3f%n",
+                    region, filter, RawCorrectedSeries.REF.startYear(), RawCorrectedSeries.REF.endYear());
             w.println("# kTWSA — k·TWSA, середнє центрів; SM+SWE+CWS — середнє моделей; далі члени центр_модель");
             w.print("# decimal_year mean spread min max count kTWSA SM+SWE+CWS");
             mem.keySet().forEach(k -> w.print(" " + k));
